@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#142b45">
+  <meta name="description" content="ConradWorld: explore, construa e dirija em uma ilha 3D.">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./assets/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ConradWorld">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/style.css">
+  <title>ConradWorld</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main id="game">
+    <div id="game-canvas"></div>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.5</small></div></div>
+      <div class="top-actions">
+        <span id="save-status" class="save-status">● Salvamento ativo</span>
+        <button id="menu-button" class="icon-button" aria-label="Menu">☰</button>
+      </div>
+    </header>
+
+    <section class="hud-left">
+      <div id="mission" class="mission-card"><span class="eyebrow">SEU MUNDO</span><strong>Ilha Conrad</strong><small>Explore e construa à vontade</small><div id="arrow" class="hidden"><b>⬆</b><span></span></div></div>
+      <div class="inventory-chip">🎒 <span id="wood-count">Madeira: 12</span></div>
+    </section>
+
+    <section id="survival-hud">
+      <div class="bars">
+        <div class="bar">❤️<div><i id="hp-bar"></i></div></div>
+        <div class="bar">🍗<div><i id="hunger-bar"></i></div></div>
+      </div>
+      <div><span id="clock"></span><button id="eat-button" aria-label="Comer (tecla Q)">🍎 0</button></div>
+    </section>
+    <div id="king-bar" class="hidden">👑 Rei das Sombras<div><i></i></div></div>
+    <div id="hurt"></div>
+
+    <section class="hud-right">
+      <button id="inventory-button" class="action-button"><span>🎒</span><small>Inventário</small></button>
+      <button id="build-button" class="action-button"><span>🧱</span><small>Construir</small></button>
+      <button id="vehicle-button" class="action-button"><span>🚙</span><small>Veículo</small></button>
+      <button id="jump-button" class="action-button jump"><span>⬆</span><small>Pular</small></button>
+    </section>
+
+    <div id="joystick-zone" aria-label="Joystick de movimento">
+      <div id="joystick-base"><div id="joystick-knob"></div></div>
+    </div>
+    <button id="chop-button" class="hidden"><span>🪓</span><b>Cortar</b><small>(F)</small></button>
+    <div id="look-hint">Arraste para olhar</div>
+    <div id="build-panel" class="panel hidden">
+      <div class="panel-heading"><strong>Construção</strong><button class="close-panel" data-close="build-panel">✕</button></div>
+      <div id="build-list"></div>
+    </div>
+    <div id="build-bar" class="hidden">
+      <strong id="build-current"></strong>
+      <div id="colors"></div>
+      <div><button id="pieces-button">📋 Peças</button><button id="remove-button" data-piece="remove">🔨 Demolir</button><button id="undo-button">↩ Desfazer</button></div>
+    </div>
+    <div id="sleep"></div>
+    <div id="inventory-panel" class="panel hidden">
+      <div class="panel-heading"><strong>Mochila</strong><button class="close-panel" data-close="inventory-panel">✕</button></div>
+      <div id="bag"></div>
+    </div>
+    <div id="speech" class="hidden"><strong></strong><span></span></div>
+    <div id="banner"><strong></strong><span></span></div>
+    <div id="toast" role="status"></div>
+    <div id="start-overlay">
+      <div class="start-card">
+        <div class="logo-large">CW</div>
+        <p class="eyebrow">BEM-VINDO AO SEU MUNDO</p>
+        <h1>CONRADWORLD</h1>
+        <p>Junte itens, capture monstrinhos, sobreviva às noites e acenda o farol da ilha!</p>
+        <button id="play-button" class="primary-button">🏆 MODO SOBREVIVÊNCIA</button>
+        <button id="free-button" class="secondary-button">🕊️ Modo livre, sem perigo</button>
+        <small>Protótipo 3D · Salvo neste dispositivo</small>
+      </div>
+    </div>
+    <div id="end-overlay" class="hidden">
+      <div class="start-card">
+        <div class="logo-large">🏆</div>
+        <p class="eyebrow">VITÓRIA!</p>
+        <h1>ILHA SALVA!</h1>
+        <p id="end-text"></p>
+        <button id="end-button" class="primary-button">CONTINUAR JOGANDO</button>
+      </div>
+    </div>
+    <div id="menu-panel" class="panel hidden">
+      <div class="panel-heading"><strong>Menu</strong><button class="close-panel" data-close="menu-panel">✕</button></div>
+      <button id="reset-button" class="menu-option">Reiniciar progresso local</button>
+      <p class="muted">Seu progresso é salvo automaticamente neste navegador.</p>
+    </div>
+  </main>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

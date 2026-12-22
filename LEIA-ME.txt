@@ -1,0 +1,74 @@
+CONRADWORLD PWA — PROTÓTIPO 0.5
+================================
+
+NOVIDADES DA 0.5 — CASAS E MAPA MAIOR
+- Ilha cerca de 40% mais larga, com lago, novos morros e um bairro com 6 lotes.
+- Casas prontas (cabana, casa e sobrado) ou montadas peça por peça: piso,
+  parede, janela, porta, telhado, escada, cama, mesa e luminária, em 7 cores.
+- Dá para entrar: a porta abre sozinha e as Sombras não passam por ela.
+- Toque numa parede com Porta ou Janela para trocar. Demolir devolve a madeira.
+- Na sobrevivência, dormir na cama faz a noite passar.
+
+NOVIDADES DA 0.4 — MODO SOBREVIVÊNCIA
+- Objetivo: cumprir 10 missões, acender o farol e derrotar o Rei das Sombras.
+- Vida, fome, dia e noite. À noite as Sombras atacam; a fogueira as afasta.
+- Itens: pedra, maçã, peixe, suco, cápsula e espada. Baús pela ilha.
+- 7 monstrinhos originais para capturar; o escolhido luta com você.
+- O modo livre continua existindo, sem fome nem inimigos.
+
+NOVIDADES DA 0.3
+- Boneco novo: cabelo cacheado, polo vermelha, óculos na gola e mochila.
+- Moradores que andam pela cidade, acenam e conversam quando você chega perto.
+- Bichos: Caramelo (te segue!), gatos, vacas, ovelhas, porcos, capivaras,
+  galinhas, patos, coelhos, caranguejos, gaivotas e borboletas.
+
+NOVIDADES DA 0.2
+- Boneco novo com pernas, joelhos, braços, cabelo, rosto e mochila,
+  animado ao andar, correr, pular e dirigir.
+- Cidade nova: lojas, casas, praça com fonte, calçadas, postes, píer e farol.
+- Morros que dá para subir, praia com palmeiras, mar animado e nuvens.
+- Colisão com prédios, árvores, peças construídas e veículo.
+- Jipe aberto, com rodas que giram. Funciona também pelo joystick.
+- Construção: peças empilham, prévia com o mouse e botão de desfazer.
+- A câmera se aproxima quando há uma parede no caminho.
+
+COMO TESTAR NO COMPUTADOR
+1. Com o Node.js instalado, abra a pasta no terminal e rode: node servidor.js
+2. Abra http://localhost:5600 no navegador.
+(O Live Server do VS Code também funciona. Não abra o index.html direto.)
+
+CONTROLES
+- W/A/S/D ou setas: andar e dirigir      - Shift: correr
+- Espaço: pular / frear o jipe           - E: entrar e sair do jipe
+- F: ação do botão laranja (cortar, quebrar, atacar, capturar, pescar)
+- Q: comer
+- Arrastar na tela (mouse ou dedo): olhar em volta
+- Celular: joystick à esquerda (até a borda para correr) e botões à direita
+- Construir: escolha a peça e clique ou toque no chão
+
+COMO JOGAR NO CELULAR PELO WI-FI (SEM PUBLICAR)
+1. No computador, rode: node servidor.js celular
+2. No celular, no mesmo Wi-Fi, abra o endereço que aparecer.
+3. O computador precisa ficar ligado enquanto você joga.
+
+COMO INSTALAR NO CELULAR
+1. Hospede a pasta em um endereço HTTPS.
+2. iPhone (Safari): Compartilhar > Adicionar à Tela de Início.
+   Android (Chrome): menu > Instalar app.
+
+OBSERVAÇÕES
+- A Three.js vem da internet na primeira abertura; depois fica em cache.
+- O progresso fica salvo no navegador; limpar os dados apaga o progresso.
+- Cada árvore dá 6 de madeira e cresce de novo em cerca de 3 minutos.
+- Os custos aparecem na lista de peças. Desfazer devolve a madeira.
+
+ARQUIVOS
+- js/character.js  boneco e animações     - js/world.js     ilha, cidade e colisão
+- js/player.js     movimento e câmera     - js/vehicles.js  jipe
+- js/building.js   construção             - js/kit.js       peças 3D
+- js/woodcutting.js  corte de árvores
+- js/life.js      moradores e comportamento dos bichos
+- js/animals.js   modelos dos bichos
+- js/survival.js  modo sobrevivência: missões, itens, dia e noite
+- js/monsters.js  monstrinhos e Sombras
+

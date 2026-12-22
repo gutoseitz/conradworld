@@ -1,0 +1,14 @@
+{
+  "name": "ConradWorld",
+  "short_name": "ConradWorld",
+  "description": "Explore, construa e dirija na Ilha Conrad.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#142b45",
+  "theme_color": "#142b45",
+  "icons": [
+    { "src": "./assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

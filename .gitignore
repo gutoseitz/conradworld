@@ -1,0 +1,3 @@
+_backup_*/
+node_modules/
+.claude/settings.local.json

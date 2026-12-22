@@ -1,0 +1,621 @@
+// Modo sobrevivência: dia e noite, vida, fome, missões, itens, monstrinhos e Sombras.
+import * as THREE from "three";
+import { Kit } from "./kit.js";
+import { MONSTERS, makeShadow } from "./monsters.js";
+import { LOTS, PIER } from "./world.js";
+
+const DAY_SECONDS = 330, NIGHT_AT = .7, FIRE_RADIUS = 6.5;
+const LIGHTHOUSE = new THREE.Vector3(52, 0, -52);
+const MAX_WILD = 13, KING_HP = 55;
+
+export const ITEMS = {
+  stone: { icon: "🪨", name: "Pedra" },
+  apple: { icon: "🍎", name: "Maçã", food: 22, use: "Comer" },
+  fish: { icon: "🐟", name: "Peixe", food: 40, use: "Comer" },
+  juice: { icon: "🧃", name: "Suco mágico", heal: 50, food: 10, use: "Beber" },
+  capsule: { icon: "🔮", name: "Cápsula" },
+  sword: { icon: "⚔️", name: "Espada" }
+};
+const RECIPES = [
+  { item: "sword", amount: 1, once: true, cost: { wood: 5, stone: 4 }, info: "Dobro de dano" },
+  { item: "capsule", amount: 2, cost: { wood: 1, stone: 1 }, info: "Captura monstrinhos" },
+  { item: "juice", amount: 1, cost: { apple: 3 }, info: "Recupera 50 de vida" }
+];
+const costText = cost => Object.entries(cost).map(([k, n]) => `${n} ${k === "wood" ? "🪵" : ITEMS[k].icon}`).join("  ");
+
+// Cada missão devolve [feito, total]. "target" mostra a seta até o lugar.
+const MISSIONS = [
+  { text: "Corte árvores e junte madeira", hint: "Segure 🪓 perto de uma árvore", progress: s => [s.stats.wood, 8] },
+  { text: "Quebre pedras cinzas", hint: "Há várias no campo, fora da cidade", progress: s => [s.stats.stone, 4], target: g => g.nearestRock() },
+  { text: "Fabrique uma espada", hint: "Abra a Mochila 🎒", progress: (s, i) => [i.sword, 1] },
+  { text: "Construa uma fogueira", hint: "Construir 🧱 → Fogueira. As Sombras têm medo dela", progress: s => [s.stats.fires, 1] },
+  { text: "Coma alguma coisa", hint: "Maçãs caem das árvores. Dá para pescar no píer e no lago", progress: s => [s.stats.ate, 1] },
+  { text: "Construa uma casa com porta e telhado", hint: "Construir 🧱 → Cabana. Há lotes livres no bairro novo", progress: (s, i, g) => [g.building.houseProgress(), 5], target: g => g.nearestLot() },
+  { text: "Sobreviva a uma noite", hint: "Durma na cama 🛏️ ou lute perto da fogueira ⚔️", progress: s => [s.stats.nights, 1] },
+  { text: "Capture monstrinhos", hint: "Chegue perto e jogue uma cápsula 🔮", progress: s => [s.monsters.length, 3], target: g => g.nearestWild() },
+  { text: "Encontre os cristais do farol", hint: "Siga a seta até o brilho azul", progress: s => [s.crystals.length, 5], target: g => g.nearestCrystal() },
+  { text: "Acenda o farol", hint: "Leve os cristais até a porta do farol", progress: s => [s.lit ? 1 : 0, 1], target: () => LIGHTHOUSE },
+  { text: "Derrote o Rei das Sombras!", hint: "A fogueira não assusta o rei. Lute!", progress: s => [s.won ? 1 : 0, 1], target: g => g.king?.root.position }
+];
+
+const newState = () => ({ version: 2, hp: 100, hunger: 100, time: .06, day: 1, mission: 0, lit: false, won: false, crystals: [], monsters: [], active: -1,
+  stats: { wood: 0, stone: 0, fires: 0, ate: 0, nights: 0, kills: 0 } });
+
+export class Survival {
+  constructor(game) {
+    Object.assign(this, game); // scene, world, controller, vehicles, building, life, woodcutting, saveData, lights, toast, getWood, addWood, persist
+    this.items = this.saveData.items ??= { stone: 0, apple: 2, fish: 0, juice: 0, capsule: 3, sword: 0 };
+    this.state = this.saveData.survival ??= newState();
+    if (this.state.version !== 2) { // a missão da casa entrou na posição 6
+      if (this.state.mission >= 5) this.state.mission++;
+      this.state.version = 2;
+    }
+    this.enabled = false;
+    this.enemies = [];
+    this.king = null;
+    this.wild = [];
+    this.shots = [];
+    this.pickups = [];
+    this.spawnClock = 0;
+    this.wildClock = 0;
+    this.hudClock = 0;
+    this.fishing = 0;
+    this.hurt = 0;
+    this.safe = 0;
+    this.darkness = 0;
+    this.wasNight = false;
+    this.throwing = false;
+    this.$ = id => document.getElementById(id);
+
+    this.lantern = new THREE.PointLight("#ffd9a0", 0, 16, 1.4);
+    this.fireLight = new THREE.PointLight("#ff9a45", 0, 20, 1.2);
+    this.scene.add(this.lantern, this.fireLight);
+
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(5, .5, 70, 20, 1, true).rotateX(Math.PI / 2).translate(0, 0, 35),
+      new THREE.MeshBasicMaterial({ color: "#fff0b0", transparent: true, opacity: .2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    this.beam = beam;
+    beam.position.set(LIGHTHOUSE.x, this.world.groundAt(LIGHTHOUSE.x, LIGHTHOUSE.z) + 11.6, LIGHTHOUSE.z);
+    beam.visible = false;
+    this.scene.add(beam);
+
+    this.createPickups();
+    for (let i = 0; i < MAX_WILD - 2; i++) this.spawnWild();
+    this.summon();
+    this.bindPanels();
+  }
+
+  start(enabled) {
+    this.enabled = enabled;
+    document.body.classList.toggle("survival", enabled);
+    this.crystalMeshes.forEach(p => p.mesh.visible = enabled && !this.state.crystals.includes(p.id));
+    this.wasNight = this.isNight();
+    this.renderHud();
+  }
+
+  // ---------- Itens no chão ----------
+  createPickups() {
+    const draw = {
+      apple: k => k.blob(.2, 0, .2, 0, "#e23b36", { detail: 2 }).box(.03, .12, .03, 0, .42, 0, "#6b472f").round(.14, .03, .08, .07, .44, 0, "#4fa851", .012),
+      capsule: k => k.blob(.19, 0, .22, 0, "#7a5cf0", { detail: 2 }).cylinder(.2, .2, .05, 0, .22, 0, "#ffffff", 18).blob(.07, 0, .22, .18, "#ffe04f", { layer: "glow" }),
+      chest: k => k.round(.8, .42, .54, 0, .22, 0, "#a5652f", .05).round(.84, .26, .58, 0, .5, 0, "#c07c3c", .09).box(.1, .74, .6, -.26, .33, 0, "#e6b84a").box(.1, .74, .6, .26, .33, 0, "#e6b84a").round(.16, .18, .08, 0, .42, .3, "#ffd23f", .03)
+    };
+    const make = type => { const kit = new Kit(); draw[type](kit); return kit.build(); };
+    const spots = [["chest", 20, 14.2], ["chest", -14, -14.2], ["chest", -44, 46], ["chest", 70, 9], ["chest", 14.1, -36], ["chest", -72, 8], ["chest", 114, 8.5], ["chest", -84, 44], ["chest", 12, -98], ["chest", 22, 104]];
+    for (let i = 0; i < 13; i++) spots.push(["apple", Math.cos(i * 2.4) * (30 + i * 6), Math.sin(i * 2.4) * (30 + i * 6)]);
+    for (let i = 0; i < 7; i++) spots.push(["capsule", Math.cos(i * 1.7 + 1) * (24 + i * 13), Math.sin(i * 1.7 + 1) * (24 + i * 13)]);
+    for (const [type, x, z] of spots) {
+      const mesh = make(type), p = this.world.freeSpot(x, z);
+      mesh.position.copy(p);
+      this.scene.add(mesh);
+      this.pickups.push({ type, mesh, y: p.y, back: 0 });
+    }
+
+    this.crystalMeshes = [[-1.6, PIER + 26], [-54, -50], [-52, 53], [53, 52], [-80, -60]].map(([x, z], id) => {
+      const kit = new Kit(), glow = { layer: "glow" };
+      kit.add(new THREE.OctahedronGeometry(.42), "#58d8ff", 0, .75, 0, glow).add(new THREE.OctahedronGeometry(.2), "#c8f6ff", .4, .5, 0, glow).add(new THREE.OctahedronGeometry(.17), "#c8f6ff", -.36, .45, .12, glow);
+      const mesh = kit.build();
+      const ray = new THREE.Mesh(new THREE.CylinderGeometry(.35, .5, 26, 12, 1, true), new THREE.MeshBasicMaterial({ color: "#6fe3ff", transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide }));
+      ray.position.y = 13;
+      mesh.add(ray);
+      const spot = this.world.freeSpot(x, z);
+      mesh.position.copy(spot);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      return { id, mesh, y: spot.y };
+    });
+  }
+
+  collect(pickup) {
+    pickup.back = 90 + Math.random() * 60; // segundos até reaparecer
+    pickup.mesh.visible = false;
+    if (pickup.type === "chest") {
+      const loot = { capsule: 1 + Math.floor(Math.random() * 3), apple: 1 + Math.floor(Math.random() * 2), stone: 1 + Math.floor(Math.random() * 3) };
+      for (const [k, n] of Object.entries(loot)) this.items[k] += n;
+      this.toast(`Baú aberto! ${Object.entries(loot).map(([k, n]) => `+${n} ${ITEMS[k].icon}`).join("  ")}`);
+    } else {
+      this.items[pickup.type]++;
+      this.toast(`+1 ${ITEMS[pickup.type].icon} ${ITEMS[pickup.type].name}`);
+    }
+    this.changed();
+  }
+
+  /** Chamado pelo corte de árvores e pedras. */
+  gathered(kind, amount, planted) {
+    if (kind === "rock") {
+      this.items.stone += amount;
+      if (this.enabled) this.state.stats.stone += amount;
+      this.toast(`+${amount} 🪨 Pedra`);
+    } else {
+      this.addWood(amount);
+      if (this.enabled) this.state.stats.wood += amount;
+      const apple = !planted && Math.random() < .5;
+      if (apple) this.items.apple++;
+      this.toast(`🪵 +${amount} de madeira!${apple ? "  +1 🍎" : ""}`);
+    }
+    this.changed();
+  }
+  built(piece) {
+    if (piece === "campfire" && this.enabled) this.state.stats.fires++;
+    this.changed();
+  }
+
+  // ---------- Uso e fabricação ----------
+  use(key) {
+    const item = ITEMS[key], s = this.state;
+    if (!this.items[key] || !item.use) return;
+    if (!this.enabled) return this.toast("No modo livre você não sente fome 😄");
+    if (item.heal ? s.hp >= 100 && s.hunger >= 100 : s.hunger >= 99) return this.toast("Você está satisfeito!");
+    this.items[key]--;
+    s.hunger = Math.min(100, s.hunger + (item.food ?? 0));
+    s.hp = Math.min(100, s.hp + (item.heal ?? 3));
+    s.stats.ate++;
+    this.toast(`${item.icon} Hmm, que delícia!`);
+    this.changed();
+  }
+  eatQuick() {
+    const key = ["apple", "fish", "juice"].find(k => this.items[k] > 0);
+    if (key) this.use(key);
+    else this.toast("Sem comida! Corte árvores ou pesque no lago 🎣");
+  }
+  has(cost) { return Object.entries(cost).every(([k, n]) => (k === "wood" ? this.getWood() : this.items[k]) >= n); }
+  craft(recipe) {
+    if (recipe.once && this.items[recipe.item]) return;
+    if (!this.has(recipe.cost)) return this.toast(`Falta material: ${costText(recipe.cost)}`);
+    for (const [k, n] of Object.entries(recipe.cost)) k === "wood" ? this.addWood(-n) : this.items[k] -= n;
+    this.items[recipe.item] += recipe.amount;
+    this.toast(`${ITEMS[recipe.item].icon} ${ITEMS[recipe.item].name} pronta!`.replace("Suco mágico pronta", "Suco mágico pronto"));
+    this.changed();
+  }
+  changed() { this.checkMission(); this.renderHud(); this.renderBag(); this.persist(); }
+
+  // ---------- Missões ----------
+  checkMission() {
+    const s = this.state;
+    if (!this.enabled) return;
+    while (s.mission < MISSIONS.length) {
+      const [done, total] = MISSIONS[s.mission].progress(s, this.items, this);
+      if (done < total) break;
+      s.mission++;
+      if (s.mission === MISSIONS.length) return this.victory();
+      this.items.capsule++;
+      this.items.apple++;
+      this.banner("Missão cumprida! +1 🔮 +1 🍎", MISSIONS[s.mission].text);
+    }
+  }
+  victory() {
+    this.persist();
+    this.$("end-text").textContent = `O farol voltou a brilhar e as Sombras foram embora. Você venceu em ${this.state.day} ${this.state.day === 1 ? "dia" : "dias"}, com ${this.state.monsters.length} monstrinho${this.state.monsters.length === 1 ? "" : "s"} e ${this.state.stats.kills} Sombras derrotadas!`;
+    this.$("end-overlay").classList.remove("hidden");
+  }
+  banner(title, text) {
+    const el = this.$("banner");
+    el.children[0].textContent = title;
+    el.children[1].textContent = text;
+    el.classList.remove("show");
+    void el.offsetWidth; // reinicia a animação
+    el.classList.add("show");
+  }
+  get player() { return this.controller.avatar.position; }
+  distance(p) { return Math.hypot(p.x - this.player.x, p.z - this.player.z); }
+  nearest(list, position = o => o.root.position) {
+    return list.reduce((best, o) => !best || this.distance(position(o)) < this.distance(position(best)) ? o : best, null);
+  }
+  nearestRock() { return this.nearest(this.world.trees.filter(t => t.kind === "rock" && !t.cut), t => t); }
+  nearestLot() { return this.nearest(LOTS.map(([x, z]) => ({ x, z })), l => l); }
+  nearestWild() { return this.nearest(this.wild)?.root.position; }
+  nearestCrystal() { return this.nearest(this.crystalMeshes.filter(c => !this.state.crystals.includes(c.id)), c => c.mesh.position)?.mesh.position; }
+
+  // ---------- Monstrinhos ----------
+  spawnWild() {
+    const night = this.enabled && this.isNight();
+    const types = Object.keys(MONSTERS).filter(t => night || !MONSTERS[t].night);
+    const type = night && Math.random() < .3 ? "lunari" : types[Math.floor(Math.random() * types.length)];
+    for (let tries = 0; tries < 20; tries++) {
+      const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 98;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (this.distance({ x, z }) < 14) continue;
+      const monster = this.life.createAnimal(type, 0, x, z, 7);
+      monster.home.copy(monster.root.position);
+      this.life.animals.push(monster);
+      this.wild.push(monster);
+      return;
+    }
+  }
+  removeMonster(monster) {
+    this.scene.remove(monster.root);
+    monster.root.traverse(o => o.geometry?.dispose());
+    this.life.animals.splice(this.life.animals.indexOf(monster), 1);
+    const i = this.wild.indexOf(monster);
+    if (i >= 0) this.wild.splice(i, 1);
+  }
+  /** Coloca o monstrinho escolhido andando com o jogador. */
+  summon() {
+    if (this.companion) this.removeMonster(this.companion);
+    this.companion = null;
+    const type = this.state.monsters[this.state.active];
+    if (!type) return;
+    const p = this.player;
+    this.companion = this.life.createAnimal(type, 0, p.x - 1.5, p.z + 1, 0);
+    Object.assign(this.companion, { follows: true, side: -1, cooldown: 1 });
+    this.life.animals.push(this.companion);
+  }
+
+  shoot(color, size, from, getTarget, duration, arc, done) {
+    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), new THREE.MeshBasicMaterial({ color }));
+    mesh.position.copy(from);
+    this.scene.add(mesh);
+    this.shots.push({ mesh, from: from.clone(), getTarget, duration, arc, done, t: 0 });
+  }
+  throwCapsule(monster) {
+    if (this.throwing) return;
+    if (this.items.capsule < 1) return this.toast("Sem cápsulas! Fabrique na Mochila: 1 🪵 + 1 🪨");
+    this.items.capsule--;
+    this.throwing = true;
+    this.controller.avatar.rotation.y = Math.atan2(monster.root.position.x - this.player.x, monster.root.position.z - this.player.z);
+    const from = this.player.clone().setY(this.player.y + 1.4);
+    this.shoot("#8f6cff", .17, from, () => monster.root.position.clone().setY(monster.root.position.y + .5), .55, 1.3, () => {
+      monster.held = true; // fica preso enquanto a cápsula balança
+      monster.root.scale.setScalar(.35);
+      setTimeout(() => {
+        this.throwing = false;
+        monster.held = false;
+        monster.root.scale.setScalar(1);
+        const data = MONSTERS[monster.type];
+        if (Math.random() < data.chance) {
+          this.state.monsters.push(monster.type);
+          this.state.active = this.state.monsters.length - 1;
+          this.removeMonster(monster);
+          this.summon();
+          this.banner(`${data.icon} ${data.name} capturado!`, "Agora ele luta ao seu lado");
+        } else {
+          monster.scared = 2;
+          this.toast(`${data.name} escapou! Tente de novo`);
+        }
+        this.changed();
+      }, 1300);
+    });
+    this.renderHud();
+  }
+
+  // ---------- Sombras ----------
+  isNight() { return this.state.time >= NIGHT_AT || this.kingFight(); }
+  kingFight() { return this.enabled && this.state.lit && !this.state.won; }
+  fires() { return this.building.placed.filter(i => i.type === "campfire"); }
+
+  spawnEnemy(king = false) {
+    const a = Math.random() * Math.PI * 2, r = king ? 13 : 17 + Math.random() * 6;
+    const root = makeShadow(king);
+    root.position.copy(this.world.freeSpot(this.player.x + Math.cos(a) * r, this.player.z + Math.sin(a) * r));
+    this.scene.add(root);
+    const enemy = { root, king, hp: king ? KING_HP : 3, radius: king ? .9 : .4, stuck: 0, cooldown: 1, dodge: 0, hitTime: 0, phase: Math.random() * 6,
+      collider: { r: king ? .8 : .35 }, hit: () => this.damage(enemy, this.items.sword ? 2 : 1),
+      get x() { return root.position.x; }, get y() { return root.position.y; }, get z() { return root.position.z; } };
+    this.enemies.push(enemy);
+    if (king) this.king = enemy;
+  }
+  damage(enemy, amount) {
+    if (enemy.hp <= 0) return;
+    enemy.hp -= amount;
+    enemy.hitTime = .25;
+    if (!enemy.king) { // empurrão
+      const p = enemy.root.position, d = this.distance(p) || 1;
+      p.x += (p.x - this.player.x) / d * .9;
+      p.z += (p.z - this.player.z) / d * .9;
+    }
+    if (enemy.hp > 0) return;
+    if (enemy.king) {
+      this.king = null;
+      this.state.won = true;
+      this.state.time = .02;
+      this.state.day++;
+      this.enemies.forEach(e => e.hp = Math.min(e.hp, 0));
+    } else if (Math.random() < .35) {
+      const key = Math.random() < .5 ? "apple" : "capsule";
+      this.items[key]++;
+      this.toast(`A Sombra deixou cair +1 ${ITEMS[key].icon}`);
+    }
+    this.state.stats.kills++;
+    this.changed();
+  }
+  hurtPlayer(amount) {
+    if (this.safe > 0) return; // um respiro entre um golpe e outro
+    this.safe = 1.1;
+    this.state.hp -= amount;
+    this.hurt = 1;
+    if (this.state.hp <= 0) this.faint();
+  }
+  faint() {
+    const s = this.state, lost = Math.floor(this.getWood() * .3);
+    s.hp = 70;
+    s.hunger = Math.max(50, s.hunger);
+    this.addWood(-lost);
+    for (const e of [...this.enemies]) if (!e.king) this.removeEnemy(e);
+    if (this.vehicles.driving) this.$("vehicle-button").click();
+    this.player.copy(this.world.freeSpot(-10, 17));
+    this.controller.velocity.set(0, 0, 0);
+    this.spawnClock = -8;
+    this.banner("Você desmaiou…", `Acordou na praça${lost ? ` e perdeu ${lost} de madeira` : ""}`);
+    this.changed();
+  }
+  removeEnemy(enemy) {
+    this.scene.remove(enemy.root);
+    enemy.root.traverse(o => o.geometry?.dispose());
+    this.enemies.splice(this.enemies.indexOf(enemy), 1);
+    if (this.king === enemy) this.king = null;
+  }
+
+  updateEnemy(e, dt) {
+    const p = e.root.position, player = this.player;
+    e.cooldown -= dt;
+    e.hitTime = Math.max(0, e.hitTime - dt);
+    e.phase += dt * 7;
+    const base = e.king ? 2.5 : 1;
+    if (e.hp <= 0 || (!this.isNight() && !e.king)) { // some em fumaça
+      e.root.scale.multiplyScalar(Math.exp(-7 * dt));
+      if (e.root.scale.x < .06) this.removeEnemy(e);
+      return;
+    }
+    const squash = e.hitTime * 1.4;
+    e.root.scale.set(base * (1 + squash), base * (1 - squash + Math.sin(e.phase) * .04), base * (1 + squash));
+
+    const d = this.distance(p);
+    if (e.king && d > 45) p.copy(this.world.freeSpot(player.x + 14, player.z + 8));
+    else if (d > 50) return this.removeEnemy(e);
+    if (this.vehicles.driving && d < 2.4 && Math.abs(this.vehicles.speed) > 5 && e.hitTime <= 0) this.damage(e, 3);
+
+    if (!e.king) {
+      const near = f => Math.hypot(f.x - p.x, f.z - p.z);
+      const fire = this.fires().sort((a, b) => near(a) - near(b))[0];
+      if (fire && near(fire) < FIRE_RADIUS) return void this.life.flee(e, new THREE.Vector3(fire.x, p.y, fire.z), 3, dt);
+      if (fire && near(fire) < FIRE_RADIUS + 1 && Math.hypot(fire.x - player.x, fire.z - player.z) < FIRE_RADIUS) return;
+    }
+    const reach = e.king ? 2.5 : 1.25;
+    if (d > reach * .8) {
+      const goal = player.clone();
+      if (e.stuck > 1.2) { e.dodge = 1.2; e.stuck = 0; e.side = Math.random() < .5 ? 1 : -1; }
+      if (e.dodge > 0) { // contorna o obstáculo
+        e.dodge -= dt;
+        goal.set(p.x - (player.z - p.z) * e.side, 0, p.z + (player.x - p.x) * e.side);
+      }
+      this.life.move(e, goal, e.king ? 3.1 : 2.5 + Math.min(1.2, this.state.day * .15), dt);
+    }
+    if (d < reach && e.cooldown <= 0 && !this.vehicles.driving && Math.abs(p.y - player.y) < 1.6 && !this.world.wallBetween(p, player)) {
+      e.cooldown = e.king ? 1.8 : 2;
+      this.hurtPlayer(e.king ? 15 : 5 + Math.min(6, this.state.day));
+    }
+  }
+
+  // ---------- Botão de ação ----------
+  /** O que o botão laranja faz agora; null deixa para o corte de árvores. */
+  action(tree) {
+    if (this.vehicles.driving) return null;
+    if (this.fishing > 0) return { icon: "🎣", label: "Pescando…", run() {} };
+    const enemy = this.nearest(this.enemies.filter(e => e.hp > 0 && this.distance(e.root.position) < 4 && !this.world.wallBetween(this.player, e.root.position)));
+    if (enemy && this.distance(enemy.root.position) < (enemy.king ? 3.6 : 2.3)) return { icon: "⚔️", label: "Atacar", target: enemy };
+    if (this.enabled && this.state.crystals.length === 5 && !this.state.lit && this.distance(LIGHTHOUSE) < 5.5) return { icon: "💡", label: "Acender farol", run: () => this.lightUp() };
+    const bed = this.enabled && this.building.placed.find(i => i.type === "bed" && Math.hypot(i.x - this.player.x, i.z - this.player.z) < 1.7 && Math.abs(i.y - this.player.y) < 1);
+    if (bed) return { icon: "🛏️", label: "Dormir", run: () => this.sleep() };
+    if (tree) return null;
+    const monster = this.nearest(this.wild);
+    if (monster && !monster.held && this.distance(monster.root.position) < 6.5) return { icon: "🔮", label: `Capturar ${monster.name} (${this.items.capsule})`, run: () => this.throwCapsule(monster) };
+    if (Math.abs(this.player.x) < 3 && this.player.z > PIER + 16 || this.world.lakeDistance(this.player.x, this.player.z) < 3) return { icon: "🎣", label: "Pescar", run: () => { this.fishing = 3; } };
+    return null;
+  }
+  sleep() {
+    if (this.kingFight()) return this.toast("Impossível dormir com o Rei por perto!");
+    if (!this.isNight()) return this.toast("Você só consegue dormir à noite 🌙");
+    if (!this.building.sheltered) return this.toast("Precisa de um telhado sobre a cama");
+    this.$("sleep").classList.add("show");
+    this.controller.busy = true;
+    setTimeout(() => {
+      for (const e of [...this.enemies]) this.removeEnemy(e);
+      this.state.time = .9999;
+      this.state.hp = 100;
+      this.state.hunger = Math.max(10, this.state.hunger - 15);
+    }, 700);
+    setTimeout(() => this.$("sleep").classList.remove("show"), 1500);
+  }
+  lightUp() {
+    this.state.lit = true;
+    this.toast("💡 O farol acendeu… mas algo enorme acordou!");
+    this.changed();
+  }
+
+  // ---------- Atualização ----------
+  update(dt) {
+    const s = this.state, player = this.player, time = performance.now() / 1000;
+    const paused = !this.$("inventory-panel").classList.contains("hidden") || !this.$("end-overlay").classList.contains("hidden");
+    if (paused) dt = 0;
+
+    if (this.enabled && !paused) {
+      if (!this.kingFight()) s.time += dt / DAY_SECONDS;
+      if (s.time >= 1) {
+        s.time -= 1;
+        s.day++;
+        s.stats.nights++;
+        this.banner(`☀️ Dia ${s.day}`, "Você sobreviveu à noite!");
+        this.changed();
+      }
+      const night = this.isNight();
+      if (night && !this.wasNight) this.kingFight() ? this.banner("👑 O Rei das Sombras acordou!", "Ataque, desvie e coma para recuperar a vida")
+        : this.banner("🌙 A noite chegou", "As Sombras estão vindo. Fique perto do fogo!");
+      this.wasNight = night;
+
+      s.hunger = Math.max(0, s.hunger - dt * 100 / 420);
+      if (s.hunger <= 0) { s.hp -= dt * 1.6; if (s.hp <= 0) this.faint(); }
+      const warm = this.fires().some(f => Math.hypot(f.x - player.x, f.z - player.z) < FIRE_RADIUS);
+      if (s.hunger > 35) s.hp = Math.min(100, s.hp + dt * (warm ? 1.8 : .5));
+
+      if (this.kingFight() && !this.king) this.spawnEnemy(true);
+      this.spawnClock += dt;
+      const limit = this.kingFight() ? 2 : Math.min(7, 2 + s.day);
+      if (night && this.spawnClock > 5 && this.enemies.length < limit + (this.king ? 1 : 0)) { this.spawnClock = 0; this.spawnEnemy(); }
+    }
+    this.safe -= dt;
+    if (dt > 0) for (const e of [...this.enemies]) this.updateEnemy(e, dt);
+
+    // Companheiro ataca a Sombra mais próxima.
+    const pet = this.companion;
+    if (pet && dt > 0) {
+      pet.cooldown -= dt;
+      const from = pet.root.position, enemy = this.enemies.filter(e => e.hp > 0 && e.root.position.distanceTo(from) < 10)
+        .sort((a, b) => a.root.position.distanceTo(from) - b.root.position.distanceTo(from))[0];
+      if (enemy && pet.cooldown <= 0) {
+        const data = MONSTERS[pet.type];
+        pet.cooldown = 2.4;
+        this.shoot(data.color, .16, from.clone().setY(from.y + .7), () => enemy.root.position.clone().setY(enemy.root.position.y + (enemy.king ? 1.8 : .7)), .35, .3, () => this.damage(enemy, data.power));
+      }
+    }
+    this.shots = this.shots.filter(shot => {
+      shot.t += dt / shot.duration;
+      const t = Math.min(1, shot.t);
+      shot.mesh.position.lerpVectors(shot.from, shot.getTarget(), t);
+      shot.mesh.position.y += Math.sin(t * Math.PI) * shot.arc;
+      if (t < 1) return true;
+      this.scene.remove(shot.mesh);
+      shot.mesh.geometry.dispose();
+      shot.done();
+      return false;
+    });
+
+    this.wildClock += dt;
+    if (this.wildClock > 14 && this.wild.length < MAX_WILD) { this.wildClock = 0; this.spawnWild(); }
+
+    if (this.fishing > 0 && dt > 0 && (this.fishing -= dt) <= 0) {
+      const lucky = Math.random() < .75;
+      if (lucky) this.items.fish++;
+      this.toast(lucky ? "🐟 Você pescou um peixe!" : "O peixe escapou… tente de novo");
+      this.changed();
+    }
+    this.controller.busy ||= this.fishing > 0;
+
+    for (const p of this.pickups) {
+      if (p.back > 0) { p.back -= dt; if (p.back <= 0) p.mesh.visible = true; continue; }
+      if (p.type !== "chest") { p.mesh.rotation.y = time * 1.5; p.mesh.position.y = p.y + .15 + Math.sin(time * 2.5) * .08; }
+      if (!this.vehicles.driving && this.distance(p.mesh.position) < 1.1 && Math.abs(player.y - p.y) < 1.5) this.collect(p);
+    }
+    for (const c of this.crystalMeshes) if (c.mesh.visible) {
+      c.mesh.rotation.y = time;
+      if (!this.vehicles.driving && this.distance(c.mesh.position) < 1.4) {
+        c.mesh.visible = false;
+        s.crystals.push(c.id);
+        this.banner(`💎 Cristal ${s.crystals.length} de 5`, s.crystals.length < 5 ? "Siga a seta até o próximo" : "Leve todos ao farol!");
+        this.changed();
+      }
+    }
+    this.updateLight(dt, time);
+    this.hurt = Math.max(0, this.hurt - dt * 2.2);
+    this.$("hurt").style.opacity = this.hurt * .8;
+    if (this.enabled && s.hp < 25) this.$("hurt").style.opacity = Math.max(this.hurt * .8, .25 + Math.sin(time * 5) * .15);
+    this.hudClock += dt;
+    if (this.hudClock > .15) { this.hudClock = 0; this.renderHud(); }
+  }
+
+  updateLight(dt, time) {
+    const { smoothstep, damp } = THREE.MathUtils, t = this.state.time;
+    const goal = !this.enabled ? 0 : this.kingFight() ? 1 : smoothstep(t, NIGHT_AT - .05, NIGHT_AT + .03) * (1 - smoothstep(t, .96, 1));
+    this.darkness = damp(this.darkness, goal, 2, dt);
+    const k = this.darkness, { sun, sky } = this.lights;
+    sun.intensity = 2.9 - 2.25 * k;
+    sun.color.set("#ffedc9").lerp(new THREE.Color("#8fa8ff"), k);
+    sky.intensity = 2.2 - 1.5 * k;
+    sky.color.set("#d6efff").lerp(new THREE.Color("#5870c8"), k);
+    this.scene.fog.color.set("#cdeaf6").lerp(new THREE.Color("#141d3f"), k);
+    this.world.setNight(k);
+    this.lantern.intensity = damp(this.lantern.intensity, Math.max(k * 9, this.building.indoor ? 8 : 0), 5, dt);
+    this.lantern.position.set(this.player.x, this.player.y + 2.6, this.player.z);
+    const fire = this.nearest(this.fires(), f => f);
+    this.fireLight.intensity = fire && this.distance(fire) < 40 ? (3 + k * 22) * (1 + Math.sin(time * 11) * .08 + Math.sin(time * 17) * .06) : 0;
+    if (fire) this.fireLight.position.set(fire.x, fire.y + 1.2, fire.z);
+    this.beam.visible = this.enabled && this.state.lit;
+    this.beam.rotation.y = time * .5;
+    this.beam.material.opacity = .08 + k * .16;
+  }
+
+  // ---------- Telas ----------
+  renderHud() {
+    const s = this.state, food = this.items.apple + this.items.fish + this.items.juice;
+    if (!this.enabled) return;
+    this.$("hp-bar").style.width = `${Math.max(0, s.hp)}%`;
+    this.$("hunger-bar").style.width = `${s.hunger}%`;
+    this.$("hunger-bar").classList.toggle("low", s.hunger < 25);
+    this.$("clock").textContent = `${this.isNight() ? "🌙 Noite" : s.time > .58 ? "🌇 Entardecer" : "☀️ Dia"} ${s.day}`;
+    this.$("eat-button").textContent = `🍎 ${food}`;
+    const card = this.$("mission"), m = MISSIONS[s.mission];
+    const [eyebrow, title, hint] = card.children;
+    this.$("king-bar").classList.toggle("hidden", !this.king);
+    if (!m) {
+      this.$("arrow").classList.add("hidden");
+      eyebrow.textContent = "CAMPEÃO DA ILHA";
+      title.textContent = "Sobreviva e complete a coleção!";
+      hint.textContent = `${new Set(s.monsters).size} de ${Object.keys(MONSTERS).length} tipos de monstrinho`;
+      return;
+    }
+    const [done, total] = m.progress(s, this.items, this), target = m.target?.(this);
+    eyebrow.textContent = `MISSÃO ${s.mission + 1} DE ${MISSIONS.length}`;
+    title.textContent = total > 1 ? `${m.text} (${Math.min(done, total)}/${total})` : m.text;
+    hint.textContent = m.hint;
+    const arrow = this.$("arrow");
+    arrow.classList.toggle("hidden", !target);
+    if (target) {
+      const angle = Math.atan2(target.x - this.player.x, target.z - this.player.z) - this.controller.yaw - Math.PI;
+      arrow.firstElementChild.style.transform = `rotate(${-angle}rad)`;
+      arrow.lastElementChild.textContent = `${Math.round(this.distance(target))} m`;
+    }
+    if (this.king) this.$("king-bar").querySelector("i").style.width = `${Math.max(0, this.king.hp / KING_HP * 100)}%`;
+  }
+
+  bindPanels() {
+    this.$("eat-button").addEventListener("click", () => this.eatQuick());
+    window.addEventListener("keydown", e => { if (e.code === "KeyQ" && this.enabled && !e.repeat) this.eatQuick(); });
+    this.$("end-button").addEventListener("click", () => this.$("end-overlay").classList.add("hidden"));
+    this.$("bag").addEventListener("click", e => {
+      const button = e.target.closest("button");
+      if (!button) return;
+      const { use, craft, monster } = button.dataset;
+      if (use) this.use(use);
+      if (craft) this.craft(RECIPES[craft]);
+      if (monster) { this.state.active = this.state.active === +monster ? -1 : +monster; this.summon(); this.changed(); }
+    });
+    this.renderBag();
+  }
+  renderBag() {
+    const row = (left, right) => `<div class="inventory-row"><span>${left}</span>${right}</div>`;
+    let html = row("🪵 Madeira", `<strong>${this.getWood()}</strong>`);
+    for (const [key, item] of Object.entries(ITEMS)) if (this.items[key] || !item.use && key !== "sword") {
+      html += row(`${item.icon} ${item.name}`, `<span><strong>${this.items[key]}</strong>${item.use ? ` <button data-use="${key}">${item.use}</button>` : ""}</span>`);
+    }
+    html += "<h3>Fabricar</h3>";
+    RECIPES.forEach((r, i) => {
+      const item = ITEMS[r.item], owned = r.once && this.items[r.item];
+      html += row(`${item.icon} ${item.name}${r.amount > 1 ? ` ×${r.amount}` : ""}<small>${r.info} · ${costText(r.cost)}</small>`,
+        `<button data-craft="${i}" ${owned || !this.has(r.cost) ? "class=\"off\"" : ""}>${owned ? "✓" : "Fazer"}</button>`);
+    });
+    html += "<h3>Monstrinhos</h3>";
+    const { monsters, active } = this.state;
+    html += monsters.length ? monsters.map((type, i) => row(`${MONSTERS[type].icon} ${MONSTERS[type].name}<small>Força ${"★".repeat(MONSTERS[type].power)}</small>`,
+      `<button data-monster="${i}" ${i === active ? "class=\"on\"" : ""}>${i === active ? "Com você" : "Chamar"}</button>`)).join("")
+      : "<p class=\"muted\">Nenhum ainda. Chegue perto de um e jogue uma cápsula!</p>";
+    this.$("bag").innerHTML = html;
+  }
+}

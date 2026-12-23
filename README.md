@@ -9,6 +9,7 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 ## O que tem no jogo
 
 - Ilha com cidade, praia, lago, morros, moradores e bichos.
+- Dois personagens para escolher: Carlo Acutis e Terezinha.
 - Modo sobrevivência: 11 missões, vida, fome, dia e noite, e um chefe final.
 - Modo livre, sem fome nem inimigos.
 - Construção de casas prontas ou peça por peça, com interior, porta e escada.
@@ -50,6 +51,7 @@ No celular, use o joystick e os botões da tela, com o aparelho deitado.
 | `js/main.js` | Inicialização, telas e laço principal |
 | `js/world.js` | Ilha, cidade, natureza e colisão |
 | `js/character.js` | Boneco articulado e animações |
+| `js/chooser.js` | Tela de escolha de personagem |
 | `js/player.js` | Movimento e câmera |
 | `js/building.js` | Construção de casas |
 | `js/survival.js` | Missões, itens, dia e noite, inimigos |

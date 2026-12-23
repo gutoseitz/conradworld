@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { World } from "./world.js";
-import { Character } from "./character.js";
+import { Character, CHARACTERS } from "./character.js";
+import { Chooser } from "./chooser.js";
 import { PlayerController } from "./player.js";
 import { BuildingSystem, CATALOG, PALETTE } from "./building.js";
 import { Woodcutting } from "./woodcutting.js";
@@ -63,7 +64,8 @@ function moveSun(center) {
 const world = new World(scene);
 const saveData = loadGame();
 let wood = saveData.wood ?? 12;
-const character = new Character();
+if (!Object.hasOwn(CHARACTERS, saveData.character ?? "")) saveData.character = "carlo";
+const character = new Character(CHARACTERS[saveData.character].look);
 const player = character.root;
 player.rotation.order = "YXZ";
 scene.add(player);
@@ -138,8 +140,53 @@ function play(survive) {
 if (/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) {
   $("#start-note").textContent = "📲 Tela cheia: Compartilhar › Adicionar à Tela de Início";
 }
-$("#play-button").addEventListener("click", () => play(true));
-$("#free-button").addEventListener("click", () => play(false));
+// ---------- Escolha de personagem ----------
+let chooser = null, choosing = null, picked = saveData.character;
+function pick(id) {
+  picked = id;
+  chooser.select(id);
+  document.querySelectorAll("[data-character]").forEach(b => {
+    b.classList.toggle("selected", b.dataset.character === id);
+    b.setAttribute("aria-pressed", b.dataset.character === id);
+  });
+  $("#choose-button").textContent = `JOGAR COM ${CHARACTERS[id].name.toUpperCase()}`;
+}
+function openChooser(done) {
+  chooser ??= new Chooser();
+  choosing = { done, playing };
+  playing = false; // o jogo fica pausado durante a escolha
+  $("#game").classList.add("choosing");
+  $("#character-overlay").classList.remove("hidden");
+  pick(saveData.character);
+}
+function closeChooser(confirmed) {
+  const { done, playing: resume } = choosing;
+  choosing = null;
+  playing = resume;
+  $("#game").classList.remove("choosing");
+  $("#character-overlay").classList.add("hidden");
+  if (!confirmed) return;
+  if (picked !== saveData.character) {
+    saveData.character = picked;
+    character.setLook(CHARACTERS[picked].look);
+  }
+  persist();
+  done?.();
+}
+$("#character-list").innerHTML = Object.entries(CHARACTERS).map(([id, { name }]) =>
+  `<button data-character="${id}"><b>${name}</b></button>`).join("");
+$("#character-list").addEventListener("click", e => {
+  const button = e.target.closest("[data-character]");
+  if (button) pick(button.dataset.character);
+});
+$("#choose-button").addEventListener("click", () => closeChooser(true));
+$("#choose-back").addEventListener("click", () => closeChooser(false));
+$("#character-button").addEventListener("click", () => {
+  $("#menu-panel").classList.add("hidden");
+  openChooser();
+});
+$("#play-button").addEventListener("click", () => openChooser(() => play(true)));
+$("#free-button").addEventListener("click", () => openChooser(() => play(false)));
 $("#inventory-button").addEventListener("click", () => showPanel("inventory-panel"));
 $("#menu-button").addEventListener("click", () => showPanel("menu-panel"));
 document.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => {
@@ -257,6 +304,11 @@ function animate(now) {
   const dt = Math.min((now - lastTime) / 1000, .04);
   adaptQuality(now - lastTime);
   lastTime = now;
+  if (choosing) {
+    chooser.update(dt, viewWidth, viewHeight, $("#character-list").getBoundingClientRect());
+    renderer.render(chooser.scene, chooser.camera);
+    return;
+  }
   if (!playing) {
     // Passeio de câmera na tela inicial.
     const a = now * .00006 + .6;

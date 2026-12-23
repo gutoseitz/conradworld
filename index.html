@@ -89,6 +89,11 @@
         <small id="start-note">Protótipo 3D · Salvo neste dispositivo</small>
       </div>
     </div>
+    <div id="character-overlay" class="hidden">
+      <header><button id="choose-back" aria-label="Voltar">‹ Voltar</button><h2>Escolha seu personagem</h2></header>
+      <div id="character-list"></div>
+      <button id="choose-button" class="primary-button"></button>
+    </div>
     <div id="end-overlay" class="hidden">
       <div class="start-card">
         <div class="logo-large">🏆</div>
@@ -100,6 +105,7 @@
     </div>
     <div id="menu-panel" class="panel hidden">
       <div class="panel-heading"><strong>Menu</strong><button class="close-panel" data-close="menu-panel">✕</button></div>
+      <button id="character-button" class="menu-option">Trocar personagem</button>
       <button id="reset-button" class="menu-option">Reiniciar progresso local</button>
       <p class="muted">Seu progresso é salvo automaticamente neste navegador.</p>
     </div>

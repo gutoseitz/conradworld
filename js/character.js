@@ -9,6 +9,17 @@ export const PLAYER_LOOK = {
   shoe: "#f7f8fa", sole: "#ffffff", swoosh: "#15181d",
   backpack: "#24365c", backpackDetail: "#e9953a", axe: true
 };
+/** Hábito carmelita: vestido marrom, capa creme, véu preto e buquê de rosas. */
+const NUN_LOOK = {
+  skin: "#e3ac86", hair: "#3a251b", shirt: "#4a2f27", trim: "#4a2f27", pants: "#4a2f27", belt: null,
+  shoe: "#2f211b", sole: "#1f1612", axe: true,
+  habit: { cape: "#f3ead0", veil: "#1d1d24", coif: "#fbfbf8" }
+};
+/** Personagens que o jogador pode escolher. */
+export const CHARACTERS = {
+  carlo: { name: "Carlo Acutis", look: PLAYER_LOOK },
+  terezinha: { name: "Terezinha", look: NUN_LOOK }
+};
 const DEFAULT_LOOK = {
   skin: "#e9b48c", hair: "#4b2e1f", hairStyle: "short", shirt: "#3a86d9", trim: "#ffffff",
   pants: "#3b4a66", shoe: "#f1f1ee", sole: "#8a8f98", belt: "#4a3324"
@@ -24,6 +35,60 @@ function joint(parent, x, y, z, draw) {
   }
   parent.add(group);
   return group;
+}
+
+// Tecido aberto na frente (capa e véu), visível por fora e por dentro.
+function drape(k, color, top, bottom, height, y, open, depth, z = 0) {
+  const outside = new THREE.CylinderGeometry(top, bottom, height, 22, 1, true, open, Math.PI * 2 - open * 2).toNonIndexed();
+  outside.scale(1, 1, depth);
+  const inside = outside.clone(), { position, normal } = inside.attributes;
+  for (let i = 0; i < position.count; i += 3) for (const data of [position, normal]) {
+    const b = new THREE.Vector3().fromBufferAttribute(data, i + 1), c = new THREE.Vector3().fromBufferAttribute(data, i + 2);
+    data.setXYZ(i + 1, c.x, c.y, c.z);
+    data.setXYZ(i + 2, b.x, b.y, b.z);
+  }
+  for (let i = 0; i < normal.count; i++) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i));
+  k.add(outside, color, 0, y, z).add(inside, new THREE.Color(color).multiplyScalar(.86), 0, y, z);
+}
+
+function drawVeil(k, { veil, coif }) {
+  k.round(.63, .56, .46, 0, .28, -.03, coif, .13);                // touca branca
+  k.round(.57, .15, .1, 0, .5, .23, coif, .045);
+  for (const s of [-1, 1]) k.round(.07, .44, .12, s * .28, .28, .19, coif, .034);
+  const top = new THREE.SphereGeometry(.43, 22, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  top.scale(1, .34, .86);
+  k.add(top, veil, 0, .55, -.05);                                 // véu preto
+  const lining = new THREE.CircleGeometry(.43, 22).rotateX(Math.PI / 2); // fecha o véu por baixo
+  lining.scale(1, 1, .86);
+  k.add(lining, veil, 0, .552, -.05);
+  drape(k, veil, .43, .64, .85, .125, 1.25, .86, -.05);
+}
+
+function drawRoses(k) {
+  for (const [x, z, tilt] of [[-.03, 0, .12], [.03, .01, -.12], [0, -.02, 0], [.01, .03, .05]]) {
+    k.cylinder(.012, .012, .34, x, -.04, z, "#4f8a3c", 5, { rz: tilt });
+  }
+  for (const [x, y, z] of [[-.17, .16, .02], [.17, .15, .02], [-.1, .1, .09], [.11, .1, .09], [0, .33, 0], [-.15, .28, 0], [.15, .28, 0]]) {
+    k.blob(.06, x, y, z, "#3f7d35", { detail: 0 });
+  }
+  const roses = [[0, .19, .11], [-.11, .2, .06], [.11, .19, .06], [-.055, .28, .07], [.06, .28, .07], [-.13, .29, -.01], [.13, .28, -.01], [0, .35, .02]];
+  roses.forEach(([x, y, z], i) => {
+    k.blob(.068, x, y, z, i % 2 ? "#c8182b" : "#dc2a38", { ry: i });
+    k.blob(.032, x * 1.08, y + .02, z + .048, "#8f0f1f", { detail: 0, ry: i });
+  });
+}
+
+// Braços à frente do corpo, com as mãos juntas no buquê.
+const DOWN = new THREE.Vector3(0, -1, 0);
+function holdingPose(side) {
+  const reach = new THREE.Vector3(-side * .34, -.24, .33), length = reach.length(), dir = reach.clone().normalize();
+  const along = (.29 ** 2 - .28 ** 2 + length ** 2) / (2 * length);
+  const bend = Math.sqrt(Math.max(0, .29 ** 2 - along ** 2));
+  const outward = new THREE.Vector3(side * .3, -1, 0).projectOnPlane(dir).normalize();
+  const elbow = dir.clone().multiplyScalar(along).addScaledVector(outward, bend);
+  const upper = new THREE.Quaternion().setFromUnitVectors(DOWN, elbow.clone().normalize());
+  const lower = new THREE.Quaternion().setFromUnitVectors(DOWN, reach.clone().sub(elbow).normalize());
+  return { upper, lower: upper.clone().invert().multiply(lower) };
 }
 
 // Símbolo lateral do tênis; m espelha para o outro lado do pé.
@@ -71,8 +136,6 @@ function drawHair(k, style, color) {
 /** Boneco articulado. Os pés ficam em y = 0 e a frente aponta para +Z. */
 export class Character {
   constructor(options = PLAYER_LOOK) {
-    const look = { ...DEFAULT_LOOK, ...options };
-    const dark = new THREE.Color(look.shirt).multiplyScalar(.78);
     this.root = new THREE.Group();
     this.root.name = "Boneco";
     this.phase = 0;
@@ -83,6 +146,18 @@ export class Character {
     this.rest = 0;
     this.waving = false;
     this.waveBlend = 0;
+    this.swing = null;
+    this.tool = "axe";
+    this.setLook(options);
+  }
+
+  /** Monta o corpo. Pode ser chamada de novo para trocar de personagem durante o jogo. */
+  setLook(options) {
+    const look = { ...DEFAULT_LOOK, ...options };
+    const dark = new THREE.Color(look.shirt).multiplyScalar(.78);
+    this.root.traverse(part => part.geometry?.dispose());
+    this.root.clear();
+    this.axe = this.sword = this.habit = null;
 
     this.body = joint(this.root, 0, .86, 0, k => {
       k.round(.54, .2, .34, 0, 0, 0, look.pants, .07);
@@ -116,19 +191,21 @@ export class Character {
         k.round(.16, .05, .05, 0, .65, -.3, detail, .02);
         for (const s of [-1, 1]) k.round(.085, .54, .43, s * .215, .36, .005, bag, .03);
       }
+      if (look.habit) for (const s of [-1, 1]) k.round(.17, .07, .05, s * .075, .635, .18, look.habit.cape, .02, { rz: s * .5 });
       if (look.apron) k.round(.46, .5, .03, 0, .2, .195, look.apron, .012);
     });
     this.head = joint(this.torso, 0, .72, 0, k => {
       k.round(.58, .54, .54, 0, .27, 0, look.skin, .13);
       const nose = new THREE.Color(look.skin).multiplyScalar(.9);
       for (const s of [-1, 1]) {
-        k.round(.08, .15, .13, s * .3, .25, 0, look.skin, .035);
-        k.round(.13, .04, .03, s * .135, .415, .27, look.hair, .014, { rz: -s * .08 });
+        if (!look.habit) k.round(.08, .15, .13, s * .3, .25, 0, look.skin, .035);
+        k.round(.13, look.habit ? .028 : .04, .03, s * .135, .415, .27, look.hair, .012, { rz: -s * (look.habit ? .16 : .08) });
         k.round(.09, .045, .02, s * .2, .17, .266, new THREE.Color(look.skin).lerp(new THREE.Color("#e8604f"), .3), .009);
       }
       k.round(.08, .07, .07, 0, .225, .28, nose, .03);
       k.add(new THREE.TorusGeometry(.085, .016, 6, 14, Math.PI * .8), "#8f3f35", 0, .165, .266, { rz: Math.PI * 1.1 });
-      drawHair(k, look.hairStyle, look.hair);
+      if (look.habit) drawVeil(k, look.habit);
+      else drawHair(k, look.hairStyle, look.hair);
       if (look.beard) k.round(.5, .16, .1, 0, .04, .235, look.hair, .04);
       if (look.glasses) for (const s of [-1, 1]) {
         k.add(new THREE.TorusGeometry(.085, .013, 6, 16), "#22262c", s * .135, .285, .3);
@@ -139,6 +216,7 @@ export class Character {
         k.round(.105, .14, .03, s * .135, 0, 0, "#ffffff", .014);
         k.round(.075, .105, .03, s * .127, -.005, .012, "#3b2417", .014);
         k.round(.022, .025, .02, s * .13 + .012, .02, .024, "#ffffff", .009);
+        if (look.habit) k.round(.125, .024, .03, s * .138, .072, .008, "#2a1a14", .01, { rz: -s * .05 }); // cílios
       }
     });
 
@@ -148,7 +226,8 @@ export class Character {
         k.round(.218, .06, .238, 0, -.25, 0, look.polo ? look.trim : dark, .025);
       });
       const elbow = joint(shoulder, 0, -.29, 0, k => {
-        k.round(.155, .3, .165, 0, -.1, 0, look.skin, .055);
+        if (look.habit) k.round(.215, .27, .225, 0, -.09, 0, look.shirt, .06).round(.225, .04, .235, 0, -.205, 0, dark, .018); // manga larga
+        else k.round(.155, .3, .165, 0, -.1, 0, look.skin, .055);
         k.round(.17, .16, .18, 0, -.28, .01, look.skin, .06);
         if (look.watch && side > 0) k.round(.175, .045, .185, 0, -.18, 0, "#c9d0d6", .018).round(.03, .08, .09, .085, -.18, 0, "#eef2f5", .012);
       });
@@ -174,8 +253,18 @@ export class Character {
       });
       return { side, hip, knee };
     });
+    if (look.habit) {
+      const skirt = joint(this.body, 0, 0, 0, k => {
+        k.cylinder(.29, .45, .84, 0, -.34, 0, look.pants, 22);
+        k.cylinder(.452, .455, .05, 0, -.75, 0, dark, 22);
+      });
+      const lap = joint(this.body, 0, 0, 0, k => k.round(.5, .27, .52, 0, .02, .24, look.pants, .09)); // sentada
+      const shoulders = joint(this.torso, 0, 0, 0, k => drape(k, look.habit.cape, .2, .61, .21, .655, .55, .82));
+      const cape = joint(this.torso, 0, .5, 0, k => drape(k, look.habit.cape, .61, .72, 1.14, -.52, 1.05, .82));
+      const roses = joint(this.torso, 0, .32, .37, drawRoses);
+      this.habit = { skirt, lap, shoulders, cape, roses, poses: this.arms.map(arm => holdingPose(arm.side)), hold: [1, 1] };
+    }
     // Machado na mão direita, visível só durante o corte.
-    this.swing = null;
     if (look.axe) {
       this.axe = joint(this.arms[0].elbow, 0, -.28, .01, k => {
         k.round(.055, .055, .85, 0, 0, .24, "#a86f3b", .02);
@@ -184,7 +273,6 @@ export class Character {
         k.round(.08, .14, .13, 0, .08, .58, "#d8402f", .025);
       });
       this.axe.visible = false;
-      this.tool = "axe";
       this.sword = joint(this.arms[0].elbow, 0, -.28, .01, k => {
         k.round(.05, .05, .26, 0, 0, 0, "#6b4428", .02).round(.3, .07, .07, 0, 0, .15, "#ffc93c", .025);
         k.round(.035, .12, .8, 0, 0, .56, "#dfe9f2", .015).round(.045, .035, .76, 0, 0, .55, "#9fd8ff", .012);
@@ -209,6 +297,11 @@ export class Character {
     }
     const blink = this.time % 3.4 < .12 ? .1 : 1;
     this.eyes.scale.y = blink;
+    if (this.habit) {
+      const { skirt, lap, cape, roses } = this.habit;
+      skirt.visible = cape.visible = roses.visible = !sitting;
+      lap.visible = sitting;
+    }
 
     if (sitting) {
       this.body.position.y = .86;
@@ -232,8 +325,9 @@ export class Character {
     this.head.rotation.set(-w * .05 - running * .12, Math.sin(this.time * .55) * .16 * (1 - Math.min(w, 1)), 0);
     for (const { side, hip, knee } of this.legs) {
       const p = this.phase + (side > 0 ? Math.PI : 0);
-      hip.rotation.x = -Math.sin(p) * .68 * w * ground + a * (side > 0 ? -.85 : .15);
-      knee.rotation.x = (Math.max(0, Math.cos(p)) * 1.05 + .08) * w * ground + a * (side > 0 ? 1.1 : .6);
+      const stride = this.habit ? .5 : 1; // passos curtos: as pernas ficam dentro do vestido
+      hip.rotation.x = (-Math.sin(p) * .68 * w * ground + a * (side > 0 ? -.85 : .15)) * stride;
+      knee.rotation.x = ((Math.max(0, Math.cos(p)) * 1.05 + .08) * w * ground + a * (side > 0 ? 1.1 : .6)) * stride;
     }
     for (const { side, shoulder, elbow } of this.arms) {
       const p = this.phase + (side > 0 ? 0 : Math.PI);
@@ -266,5 +360,21 @@ export class Character {
       this.torso.rotation.x += .16 - up * .28;
       this.torso.rotation.y += -.2 * up + .12;
     }
+    if (this.habit) this.moveHabit(dt, w, a);
+  }
+
+  /** Balanço do tecido e mãos no buquê; a direita solta para acenar ou usar o machado. */
+  moveHabit(dt, w, a) {
+    const { skirt, cape, poses, hold } = this.habit;
+    const sway = Math.sin(this.phase) * w;
+    skirt.scale.set(1 + a * .08, 1, .88 + w * .2 + a * .12);
+    skirt.rotation.set(w * .05, 0, sway * .035);
+    cape.rotation.set(w * .12 + a * .2 + Math.sin(this.time * 1.7) * .012, 0, sway * .04);
+    this.arms.forEach(({ shoulder, elbow }, i) => {
+      const free = i === 0 && (this.swing !== null || this.waving);
+      hold[i] = THREE.MathUtils.damp(hold[i], free ? 0 : 1, 14, dt);
+      shoulder.quaternion.slerp(poses[i].upper, hold[i]);
+      elbow.quaternion.slerp(poses[i].lower, hold[i]);
+    });
   }
 }

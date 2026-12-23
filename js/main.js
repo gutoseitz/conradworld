@@ -17,12 +17,24 @@ const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .25, 10
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
-renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.05;
 mount.appendChild(renderer.domElement);
+
+// Confere o tamanho real da área do jogo a cada quadro: ao girar o iPhone, o evento
+// "resize" pode chegar com a medida antiga e deixar a imagem cortada.
+let viewWidth = 0, viewHeight = 0;
+function fitScreen() {
+  const width = mount.clientWidth, height = mount.clientHeight;
+  if (!width || !height || (width === viewWidth && height === viewHeight)) return;
+  viewWidth = width; viewHeight = height;
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height, false); // o CSS mantém o canvas do tamanho da tela
+}
+fitScreen();
 
 const skyLight = new THREE.HemisphereLight("#d6efff", "#b9c39a", 2.2);
 scene.add(skyLight);
@@ -121,6 +133,10 @@ function play(survive) {
   survival.start(survive);
   if (survive) survival.banner("Proteja a Ilha Conrad!", "As Sombras apagaram o farol. Cumpra as missões para acendê-lo");
   else toast("Modo livre: explore à vontade!");
+}
+// No iPhone, só o jogo aberto pela Tela de Início fica sem as barras do Safari.
+if (/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) {
+  $("#start-note").textContent = "📲 Tela cheia: Compartilhar › Adicionar à Tela de Início";
 }
 $("#play-button").addEventListener("click", () => play(true));
 $("#free-button").addEventListener("click", () => play(false));
@@ -237,6 +253,7 @@ let lastTime = performance.now();
 let saveClock = 0;
 function animate(now) {
   requestAnimationFrame(animate);
+  fitScreen();
   const dt = Math.min((now - lastTime) / 1000, .04);
   adaptQuality(now - lastTime);
   lastTime = now;
@@ -277,11 +294,6 @@ requestAnimationFrame(animate);
 let resetting = false;
 window.addEventListener("beforeunload", () => { if (!resetting) persist(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && !resetting) persist(); });
-window.addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(console.warn));

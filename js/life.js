@@ -31,10 +31,13 @@ const PEOPLE = [
     says: ["Shhh… o peixe está quase mordendo.", "O mar está bom hoje!", "Já pesquei um deste tamanho!"] }
 ];
 
+const NURSE = { name: "Enfermeira Aurora", nurse: true, look: { skin: "#c98f66", hair: "#4a2a1e", hairStyle: "bun", shirt: "#ffffff", trim: "#2fae7d", pants: "#d8f3e8", shoe: "#ffffff", apron: "#ffb3c4", nurseCap: "#ffffff" },
+  says: ["Descansem bastante, viu?", "A Axolina adora receber visitas!", "Desmaiou? A gente cuida de você aqui."] };
+
 // [espécie, quantidade, x, z, raio do passeio]
 const HERDS = [
   ["dog", 1, -14, 20, 6], ["cat", 1, -9, 9, 5], ["cat", 1, 14, 34, 5], ["cat", 1, 34, -13, 5],
-  ["cow", 4, -58, 20, 9], ["sheep", 4, 58, 22, 9], ["pig", 3, 58, -20, 7], ["capybara", 4, -68, -17, 7],
+  ["cow", 4, -58, 20, 9], ["sheep", 4, 58, 32, 9], ["pig", 3, 58, -20, 7], ["capybara", 4, -68, -17, 7],
   ["chicken", 5, 17, 55, 6], ["duck", 4, -66, 32, 5], ["rabbit", 3, -48, -46, 9], ["rabbit", 2, 47, 50, 8], ["sheep", 3, 24, 92, 8], ["rabbit", 3, -30, -84, 9], ["capybara", 3, -88, 48, 6], ["crab", 7, 0, 0, 0],
   ["sheep", 4, -40, 150, 8], ["cow", 3, 150, 62, 8], ["pig", 3, -28, -150, 7], ["duck", 5, 106, 112, 5], ["rabbit", 4, -158, 40, 8], ["capybara", 4, 82, 98, 6]
 ];
@@ -44,6 +47,8 @@ export class Life {
     Object.assign(this, { scene, world, controller, vehicles });
     this.time = 0;
     this.people = PEOPLE.map((data, i) => this.createPerson(data, i));
+    const { nurse, pet: bed, facing } = world.hospital;
+    this.people.push(this.createPerson({ ...NURSE, spot: [nurse.x, nurse.z, facing] }, this.people.length));
     this.animals = [];
     for (const [type, count, x, z, range] of HERDS) for (let i = 0; i < count; i++) {
       const spec = SPECIES[type];
@@ -59,6 +64,10 @@ export class Life {
     this.pet.follows = true;
     this.pet.side = 1;
     this.animals.push(this.pet);
+
+    this.healer = this.createAnimal("axolina", 0, bed.x, bed.z, 0);
+    this.healer.root.rotation.y = facing;
+    this.animals.push(this.healer);
 
     this.gulls = Array.from({ length: 9 }, (_, i) => {
       const gull = makeGull();
@@ -161,7 +170,7 @@ export class Life {
     if (near) person.talk += dt;
     else if (root.position.distanceTo(player) > TALK + 2) person.talk = 0;
     const danger = this.threat(person);
-    const listening = near && person.talk < 9;
+    const listening = near && (person.talk < 9 || person.chatting) || person.chatting;
     if (danger) speed = this.flee(person, danger, 4.5, dt);
     else if (listening) {
       root.rotation.y += turn(root.rotation.y, Math.atan2(player.x - root.position.x, player.z - root.position.z)) * (1 - Math.exp(-6 * dt));
@@ -248,12 +257,17 @@ export class Life {
     if (animal.hop || animal.sideways) root.children[0].position.y = Math.abs(Math.sin(animal.phase)) * (animal.hop ?? .03) * w;
     if (animal.inWater && speed < .05) this.settle(animal, dt); // continua boiando
     if (animal.wings) for (const { side, mesh } of animal.wings) mesh.rotation.y = side * (Math.sin(t * (7 + w * 9)) * .45 + .15);
+    if (animal.joy > 0) { // pulinhos de alegria
+      animal.joy -= dt;
+      root.children[0].position.y = Math.abs(Math.sin(animal.joy * 7)) * .4;
+    }
     if (animal.hop && animal.head) animal.head.position.y = .3 + root.children[0].position.y;
     return playing && !animal.follows && animal.says && !this.vehicles.driving && p.distanceTo(player) < 1.9 + animal.radius;
   }
 
   /** Balão de fala preso à cabeça de quem está falando. */
   speak(speaker, dt, camera) {
+    if (this.quiet) speaker = null; // a janela de conversa está aberta
     if (speaker !== this.speaker) {
       this.speaker = speaker;
       if (speaker) {

@@ -8,6 +8,7 @@ import { Woodcutting } from "./woodcutting.js";
 import { VehicleSystem } from "./vehicles.js";
 import { Life } from "./life.js";
 import { Survival } from "./survival.js";
+import { inHospitalLot } from "./homes.js";
 import { POWERS } from "./skills.js";
 import { loadGame, saveGame, resetGame } from "./save.js";
 
@@ -77,8 +78,10 @@ const building = new BuildingSystem(scene, camera, renderer.domElement, world, c
   survival.built(piece);
 });
 building.avatar = player;
-world.builtGlass = building.materials.glass;
-building.restore(saveData.placed || []);
+// Peças antigas no terreno onde agora fica o hospital: a madeira volta para o jogador.
+const kept = (saveData.placed || []).filter(i => !inHospitalLot(i.x, i.z));
+for (const i of saveData.placed || []) if (!kept.includes(i)) wood += i.paid ?? 0;
+building.restore(kept);
 const vehicles = new VehicleSystem(scene, controller, world, saveData.car);
 player.position.copy(world.freeSpot(saveData.player?.x ?? 0, saveData.player?.z ?? 8));
 player.rotation.y = Math.PI;

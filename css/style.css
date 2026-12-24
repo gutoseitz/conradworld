@@ -117,3 +117,12 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 }
 @media(max-width:740px) and (max-height:560px) and (orientation:landscape){#chop-button b{max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 @media(max-height:560px) and (orientation:landscape){#character-list b small{display:none}}
+/* Conversa e missões dos moradores */
+#quest-chip{display:flex;align-items:center;gap:7px;max-width:250px;padding:9px 12px;border-radius:14px;background:#4b3a12e0;border:1px solid #ffd23f66;font-size:12px;font-weight:700;text-align:left}#quest-chip b{font-size:15px;line-height:1;color:#ffd98a}#quest-chip i{font-style:normal;color:#ffd98a;white-space:nowrap}
+#dialog{position:absolute;z-index:7;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(460px,calc(100vw - 32px));padding:14px 18px;border-radius:18px;background:#fffffff5;color:#1c2f42;box-shadow:0 12px 36px #07182766}
+#dialog strong{font-size:13px;color:#1c8a72}#dialog p{margin:5px 0 7px;font-size:15px;line-height:1.4}#dialog small{display:block;font-size:12px;font-weight:700;color:#8a5a00}#dialog small:empty{display:none}
+#dialog div{display:flex;gap:8px;margin-top:10px}#dialog button{flex:1;padding:11px;border-radius:12px;background:#dfe8ee;color:#1c2f42;font-size:14px;font-weight:800}#dialog button.main{background:#2a8f78;color:#fff}
+@media(max-width:700px) and (orientation:portrait){#dialog{bottom:calc(236px + env(safe-area-inset-bottom))}#quest-chip{max-width:190px}}
+@media(max-height:560px) and (orientation:landscape){#dialog{bottom:calc(var(--edge-b) + 56px);width:min(430px,calc(100vw - 260px));padding:9px 14px}#dialog p{font-size:13px;margin:3px 0 5px}#dialog div{margin-top:7px}#dialog button{padding:9px}#quest-chip{max-width:210px;padding:7px 11px;font-size:11px}}
+@media(max-width:740px) and (max-height:560px) and (orientation:landscape){#quest-chip{max-width:180px}}
+#dialog:not(.hidden)~#banner,#dialog:not(.hidden)~#toast{visibility:hidden}

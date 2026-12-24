@@ -285,6 +285,11 @@ export class Character {
       k.add(new THREE.TorusGeometry(.085, .016, 6, 14, Math.PI * .8), "#8f3f35", 0, .165, .266, { rz: Math.PI * 1.1 });
       if (look.habit) drawVeil(k, look.habit);
       else drawHair(k, look.hairStyle, look.hair);
+      if (look.nurseCap) {
+        k.round(.46, .2, .3, 0, .68, .1, look.nurseCap, .05).round(.5, .07, .34, 0, .6, .1, "#2fae7d", .025);
+        for (const s of [-1, 1]) k.blob(.032, s * .025, .72, .25, "#ff5f7a");
+        k.box(.045, .045, .03, 0, .69, .255, "#ff5f7a", { rz: Math.PI / 4 });
+      }
       if (look.beard) k.round(.5, .16, .1, 0, .04, .235, look.hair, .04);
       if (look.glasses) for (const s of [-1, 1]) {
         k.add(new THREE.TorusGeometry(.085, .013, 6, 16), "#22262c", s * .135, .285, .3);

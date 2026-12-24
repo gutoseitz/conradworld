@@ -1,5 +1,12 @@
-CONRADWORLD PWA — PROTÓTIPO 0.6
+CONRADWORLD PWA — PROTÓTIPO 0.7
 ================================
+
+NOVIDADES DA 0.7 — CASAS ABERTAS, HOSPITAL E MISSÕES
+- As 16 casas da ilha abrem a porta quando você chega. Por dentro têm móveis,
+  cama para passar a noite, e as Sombras não entram.
+- Hospital na rua leste: fale com a Enfermeira Aurora e a Axolina cura você e
+  todos os seus bichos, até os desmaiados. Quem desmaia acorda lá.
+- 21 missões dos moradores: procure quem tem ! em cima da cabeça.
 
 NOVIDADES DA 0.6 — PERSONAGENS, DRAGÕES E HABILIDADES
 - Ilha com mais que o dobro da área: Vulcão dos Dragões, Lago das Marés, Campo

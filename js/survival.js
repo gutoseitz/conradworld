@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { Kit } from "./kit.js";
 import { MONSTERS, makeShadow } from "./monsters.js";
 import { LOTS, PIER, LAKES, ZONES } from "./world.js";
+import { ITEMS } from "./items.js";
+import { Quests } from "./quests.js";
 import { Effects } from "./skills.js";
 import { Squad, newPet, bonus } from "./squad.js";
 
@@ -10,14 +12,6 @@ const DAY_SECONDS = 330, NIGHT_AT = .7, FIRE_RADIUS = 6.5;
 const LIGHTHOUSE = new THREE.Vector3(52, 0, -52);
 const MAX_WILD = 26, KING_HP = 100;
 
-export const ITEMS = {
-  stone: { icon: "🪨", name: "Pedra" },
-  apple: { icon: "🍎", name: "Maçã", food: 22, use: "Comer" },
-  fish: { icon: "🐟", name: "Peixe", food: 40, use: "Comer" },
-  juice: { icon: "🧃", name: "Suco mágico", heal: 50, food: 10, use: "Beber" },
-  capsule: { icon: "🔮", name: "Cápsula" },
-  sword: { icon: "⚔️", name: "Espada" }
-};
 const RECIPES = [
   { item: "sword", amount: 1, once: true, cost: { wood: 5, stone: 4 }, info: "Dobro de dano" },
   { item: "capsule", amount: 2, cost: { wood: 1, stone: 1 }, info: "Captura monstrinhos" },
@@ -77,6 +71,7 @@ export class Survival {
     this.shield = 0;
     this.effects = new Effects(this.scene);
     this.squad = new Squad(this);
+    this.quests = new Quests(this);
     this.$ = id => document.getElementById(id);
 
     this.lantern = new THREE.PointLight("#ffd9a0", 0, 16, 1.4);
@@ -113,7 +108,8 @@ export class Survival {
     };
     const make = type => { const kit = new Kit(); draw[type](kit); return kit.build(); };
     const spots = [["chest", 20, 14.2], ["chest", -14, -14.2], ["chest", -44, 46], ["chest", 70, 9], ["chest", 14.1, -36], ["chest", -72, 8], ["chest", 114, 8.5], ["chest", -84, 44], ["chest", 12, -98], ["chest", 22, 104],
-      ["chest", -98, -66], ["chest", 124, 106], ["chest", 126, -84], ["chest", -120, 104], ["chest", 38, -138], ["chest", 152, 14]];
+      ["chest", -98, -66], ["chest", 124, 106], ["chest", 126, -84], ["chest", -120, 104], ["chest", 38, -138], ["chest", 152, 14],
+      ["chest", 40.2, -12.6], ["chest", -40.2, 23.6], ["chest", 12.4, 40.2]]; // os três últimos ficam dentro de casas
     for (let i = 0; i < 22; i++) spots.push(["apple", Math.cos(i * 2.4) * (30 + i * 6), Math.sin(i * 2.4) * (30 + i * 6)]);
     for (let i = 0; i < 11; i++) spots.push(["capsule", Math.cos(i * 1.7 + 1) * (24 + i * 13), Math.sin(i * 1.7 + 1) * (24 + i * 13)]);
     for (const [type, x, z] of spots) {
@@ -254,7 +250,7 @@ export class Survival {
       else if (zone && Math.random() < .7) { ({ x, z } = ZONES[zone]); r = ZONES[zone].r * (.4 + Math.random() * .6); }
       x += Math.cos(a) * (swims ? r - 3 : r);
       z += Math.sin(a) * (swims ? r - 3 : r);
-      if (this.distance({ x, z }) < 14 || !swims && this.world.shoreDistance(x, z) < 4) continue;
+      if (this.world.roomAt({ x, z }) || this.distance({ x, z }) < 14 || !swims && this.world.shoreDistance(x, z) < 4) continue;
       const monster = this.life.createAnimal(type, 0, x, z, 7);
       monster.home.copy(monster.root.position);
       this.life.animals.push(monster);
@@ -325,8 +321,10 @@ export class Survival {
 
   spawnEnemy(king = false) {
     const a = Math.random() * Math.PI * 2, r = king ? 13 : 17 + Math.random() * 6;
+    const spot = this.world.freeSpot(this.player.x + Math.cos(a) * r, this.player.z + Math.sin(a) * r);
+    if (!king && this.world.roomAt(spot)) return; // nunca dentro das casas
     const root = makeShadow(king);
-    root.position.copy(this.world.freeSpot(this.player.x + Math.cos(a) * r, this.player.z + Math.sin(a) * r));
+    root.position.copy(spot);
     this.scene.add(root);
     const enemy = { root, king, hp: king ? KING_HP : 3, radius: king ? .9 : .4, stuck: 0, cooldown: 1, dodge: 0, stun: 0, hitTime: 0, phase: Math.random() * 6,
       collider: { r: king ? .8 : .35 }, hit: () => this.damage(enemy, this.items.sword ? 2 : 1),
@@ -359,6 +357,7 @@ export class Survival {
       this.toast(`A Sombra deixou cair +1 ${ITEMS[key].icon}`);
     }
     this.state.stats.kills++;
+    this.quests.count("kill");
     this.effects.burst(enemy.root.position, "#8a5be0", 10, 2);
     if (this.squad.pet) this.squad.train(this.squad.pet, enemy.king ? 20 : 2);
     this.changed();
@@ -381,6 +380,19 @@ export class Survival {
     if (pet && !this.vehicles.driving && near(pet) < near(this.player) - .5) return { position: pet, hurt: n => this.squad.hurt(n) };
     return { position: this.player, hurt: n => this.hurtPlayer(n) };
   }
+  /** Fala com a enfermeira: a Axolina cura o jogador e o time inteiro, até quem desmaiou. */
+  nurse(person) {
+    this.state.hp = 100;
+    for (const pet of this.state.monsters) { this.squad.heal(pet, 1000); pet.food = Math.max(60, pet.food); }
+    const { healer } = this.life;
+    healer.joy = 2.2;
+    healer.root.rotation.y = Math.atan2(this.player.x - healer.root.position.x, this.player.z - healer.root.position.z);
+    this.effects.ring(healer.root.position, "#ff9fb8", 3);
+    this.effects.burst(healer.root.position, "#ff7fa5", 14, 1.5);
+    this.effects.burst(this.player, "#8ff0c4", 18, 1.6);
+    if (this.companion) this.effects.burst(this.companion.root.position, "#8ff0c4", 12, 1.2);
+    this.changed();
+  }
   faint() {
     const s = this.state, lost = Math.floor(this.getWood() * .3);
     s.hp = 70;
@@ -388,10 +400,12 @@ export class Survival {
     this.addWood(-lost);
     for (const e of [...this.enemies]) if (!e.king) this.removeEnemy(e);
     if (this.vehicles.driving) this.$("vehicle-button").click();
-    this.player.copy(this.world.freeSpot(-10, 17));
+    const { wake, facing } = this.world.hospital;
+    this.player.copy(this.world.freeSpot(wake.x, wake.z));
+    this.controller.yaw = facing;
     this.controller.velocity.set(0, 0, 0);
     this.spawnClock = -8;
-    this.banner("Você desmaiou…", `Acordou na praça${lost ? ` e perdeu ${lost} de madeira` : ""}`);
+    this.banner("Você desmaiou…", `A enfermeira Aurora cuidou de você no hospital${lost ? ` e perdeu ${lost} de madeira` : ""}`);
     this.changed();
   }
   removeEnemy(enemy) {
@@ -455,11 +469,13 @@ export class Survival {
     const enemy = this.nearest(this.enemies.filter(e => e.hp > 0 && this.distance(e.root.position) < 4 && !this.world.wallBetween(this.player, e.root.position)));
     if (enemy && this.distance(enemy.root.position) < (enemy.king ? 3.6 : 2.3)) return { icon: "⚔️", label: "Atacar", target: enemy };
     if (this.enabled && this.state.crystals.length === 5 && !this.state.lit && this.distance(LIGHTHOUSE) < 5.5) return { icon: "💡", label: "Acender farol", run: () => this.lightUp() };
-    const bed = this.enabled && this.building.placed.find(i => i.type === "bed" && Math.hypot(i.x - this.player.x, i.z - this.player.z) < 1.7 && Math.abs(i.y - this.player.y) < 1);
+    const talk = this.quests.action();
+    if (talk) return talk;
+    const bed = this.enabled && [...this.building.placed, ...this.world.beds].find(i => i.type === "bed" && Math.hypot(i.x - this.player.x, i.z - this.player.z) < 1.8 && Math.abs(i.y - this.player.y) < 1);
     if (bed) return { icon: "🛏️", label: "Dormir", run: () => this.sleep() };
     if (tree) return null;
     const monster = this.nearest(this.wild);
-    if (monster && !monster.held && this.distance(monster.root.position) < 6.5) return { icon: "🔮", label: `Capturar ${monster.name} (${this.items.capsule})`, run: () => this.throwCapsule(monster) };
+    if (monster && !monster.held && this.distance(monster.root.position) < 6.5 && !this.world.wallBetween(this.player, monster.root.position)) return { icon: "🔮", label: `Capturar ${monster.name} (${this.items.capsule})`, run: () => this.throwCapsule(monster) };
     if (Math.abs(this.player.x) < 3 && this.player.z > PIER + 16 || this.world.lakeDistance(this.player.x, this.player.z) < 3) return { icon: "🎣", label: "Pescar", run: () => { this.fishing = 3; } };
     return null;
   }
@@ -517,6 +533,7 @@ export class Survival {
     this.safe -= dt;
     this.shield = Math.max(0, this.shield - dt);
     this.squad.update(dt);
+    this.quests.update(dt, time);
     this.effects.update(dt, player, this.shield);
     if (dt > 0) for (const e of [...this.enemies]) this.updateEnemy(e, dt);
 
@@ -574,13 +591,13 @@ export class Survival {
     this.$("hurt").style.opacity = this.hurt * .8;
     if (this.enabled && s.hp < 25) this.$("hurt").style.opacity = Math.max(this.hurt * .8, .25 + Math.sin(time * 5) * .15);
     this.hudClock += dt;
-    if (this.hudClock > .15) { this.hudClock = 0; this.renderHud(); this.squad.render(); this.greetZone(); }
+    if (this.hudClock > .15) { this.hudClock = 0; this.renderHud(); this.squad.render(); this.quests.render(); this.greetZone(); }
   }
 
   /** Avisa o nome da região quando o jogador chega nela. */
   greetZone() {
-    const zone = Object.values(ZONES).find(z => Math.hypot(z.x - this.player.x, z.z - this.player.z) < z.r);
-    if (zone && zone !== this.zone) this.toast(`📍 ${zone.name}`);
+    const zone = this.building.room ?? Object.values(ZONES).find(z => Math.hypot(z.x - this.player.x, z.z - this.player.z) < z.r);
+    if (zone && zone !== this.zone && !this.quests.person) this.toast(`📍 ${zone.name}`);
     this.zone = zone;
   }
 
@@ -645,7 +662,8 @@ export class Survival {
     this.$("bag").addEventListener("click", e => {
       const button = e.target.closest("button");
       if (!button) return;
-      const { use, craft, monster, care, pet } = button.dataset;
+      const { use, craft, monster, care, pet, quest } = button.dataset;
+      if (quest) { this.quests.save.tracked = quest; this.changed(); }
       if (use) this.use(use);
       if (craft) this.craft(RECIPES[craft]);
       if (care) this.squad[care](this.state.monsters[pet]);
@@ -660,6 +678,7 @@ export class Survival {
     for (const [key, item] of Object.entries(ITEMS)) if (this.items[key] || !item.use && key !== "sword") {
       html += row(`${item.icon} ${item.name}`, `<span><strong>${this.items[key]}</strong>${item.use ? ` <button data-use="${key}">${item.use}</button>` : ""}</span>`);
     }
+    html += this.quests.html();
     html += "<h3>Fabricar</h3>";
     RECIPES.forEach((r, i) => {
       const item = ITEMS[r.item], owned = r.once && this.items[r.item];

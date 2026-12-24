@@ -16,7 +16,8 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 - Modo livre, sem fome nem inimigos.
 - Construção de casas prontas ou peça por peça, com interior, porta e escada.
 - Coleta de madeira e pedra, fabricação de itens e pesca.
-- 16 monstrinhos originais para capturar, com vida, fome, nível e duas habilidades cada: dragõezinhos, bichos da água, de choque e outros.
+- Lutas com bichos selvagens: é preciso vencer antes de capturar. O jogador e os bichos sobem até o nível 20.
+- 16 monstrinhos originais, com vida, fome, nível e duas habilidades cada: dragõezinhos, bichos da água, de choque e outros.
 - Jipe para dirigir.
 - Controles por teclado e mouse ou por toque.
 
@@ -64,6 +65,7 @@ No celular, use o joystick e os botões da tela, com o aparelho deitado.
 | `js/homes.js` | Casas dos moradores e hospital, por dentro e por fora |
 | `js/quests.js` | Conversas e missões dos moradores |
 | `js/items.js` | Itens da mochila |
+| `js/wild.js` | Lutas e níveis dos bichos selvagens |
 | `js/life.js` | Moradores e comportamento dos bichos |
 | `js/animals.js`, `js/monsters.js` | Modelos dos bichos e monstrinhos |
 | `js/woodcutting.js`, `js/vehicles.js` | Corte de árvores e jipe |

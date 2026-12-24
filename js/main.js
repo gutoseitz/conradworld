@@ -347,6 +347,7 @@ function animate(now) {
     }
   }
   life.update(dt, playing, camera);
+  if (playing) survival.wilds.render(camera);
   world.update(dt, camera);
   saveClock += dt;
   if (saveClock > 5) { persist(); saveClock = 0; }

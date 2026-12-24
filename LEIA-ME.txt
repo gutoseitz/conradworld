@@ -1,5 +1,13 @@
-CONRADWORLD PWA — PROTÓTIPO 0.7
+CONRADWORLD PWA — PROTÓTIPO 0.8
 ================================
+
+NOVIDADES DA 0.8 — LUTAS E NÍVEIS
+- Bichos selvagens lutam. Toque em Desafiar, vença e, com ele tonto, jogue a
+  cápsula. Longe da cidade, os mais bravos atacam primeiro.
+- O jogador tem nível (até 20): lutas, missões e capturas dão experiência.
+  Cada nível dá mais vida e força, e os bichos selvagens crescem junto.
+- Só dá para capturar bichos até um nível acima do seu.
+- No modo livre os bichos lutam, mas não machucam.
 
 NOVIDADES DA 0.7 — CASAS ABERTAS, HOSPITAL E MISSÕES
 - As 16 casas da ilha abrem a porta quando você chega. Por dentro têm móveis,

@@ -138,7 +138,7 @@ export class Life {
     const p = who.root.position;
     if (who.inWater) { // fica nadando perto da margem, ao alcance de uma cápsula
       const lake = this.world.nearestLake(p.x, p.z), dx = p.x - lake.x, dz = p.z - lake.z, d = Math.hypot(dx, dz) || .01;
-      const r = THREE.MathUtils.clamp(d, lake.r - 5, lake.r - 2);
+      const r = THREE.MathUtils.clamp(d, lake.r - 5, lake.r - (who.angry || who.down ? .8 : 2)); // lutando, chega até a margem
       p.set(lake.x + dx / d * r, SEA - .12 + Math.sin(this.time * 1.8 + who.line + who.home.x) * .06, lake.z + dz / d * r);
       return;
     }
@@ -203,8 +203,9 @@ export class Life {
   updateAnimal(animal, dt, playing) {
     const { root } = animal, p = root.position, player = this.controller.avatar.position;
     if (animal.held) return false; // preso na cápsula
-    const danger = this.threat(animal);
+    const danger = this.threat(animal), battle = animal.mind?.(dt);
     let speed = 0;
+    if (battle !== undefined) speed = battle; else
     if (animal.scared > 0) { animal.scared -= dt; speed = this.flee(animal, player, 4.5, dt); } else
     if (danger && !animal.follows) speed = this.flee(animal, danger, 4 + animal.pace, dt);
     else if (animal.follows) {
@@ -262,7 +263,7 @@ export class Life {
       root.children[0].position.y = Math.abs(Math.sin(animal.joy * 7)) * .4;
     }
     if (animal.hop && animal.head) animal.head.position.y = .3 + root.children[0].position.y;
-    return playing && !animal.follows && animal.says && !this.vehicles.driving && p.distanceTo(player) < 1.9 + animal.radius;
+    return playing && !animal.follows && !animal.wild && animal.says && !this.vehicles.driving && p.distanceTo(player) < 1.9 + animal.radius;
   }
 
   /** Balão de fala preso à cabeça de quem está falando. */

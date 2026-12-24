@@ -126,3 +126,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-height:560px) and (orientation:landscape){#dialog{bottom:calc(var(--edge-b) + 56px);width:min(430px,calc(100vw - 260px));padding:9px 14px}#dialog p{font-size:13px;margin:3px 0 5px}#dialog div{margin-top:7px}#dialog button{padding:9px}#quest-chip{max-width:210px;padding:7px 11px;font-size:11px}}
 @media(max-width:740px) and (max-height:560px) and (orientation:landscape){#quest-chip{max-width:180px}}
 #dialog:not(.hidden)~#banner,#dialog:not(.hidden)~#toast{visibility:hidden}
+/* Nível do jogador e etiquetas dos bichos selvagens */
+#xp-bar{background:linear-gradient(90deg,#ffd23f,#fff0a0)}#level{font-size:11px;min-width:14px;color:#ffe07a}.bar:last-child>div{width:98px}
+.foe-tag{position:absolute;z-index:3;left:0;top:0;padding:4px 8px 5px;border-radius:9px;background:#0c263dd9;font-size:11px;font-weight:800;text-align:center;white-space:nowrap;pointer-events:none}.foe-tag div{height:5px;margin-top:3px;border-radius:5px;background:#00000088;overflow:hidden}.foe-tag i{display:block;height:100%;background:linear-gradient(90deg,#ff5b6b,#ffb13d)}.foe-tag.strong{background:#7a1f2de0}
+@media(max-width:700px) and (orientation:portrait){.bar:last-child>div{width:64px}}
+@media(max-width:700px) and (orientation:portrait){#chop-button b{max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#chop-button{padding:13px 12px}}

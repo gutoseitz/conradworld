@@ -93,7 +93,7 @@ export class Effects {
  */
 export function cast(game, skill, source, color, bonus = 1) {
   const { effects } = game, tint = skill.color ?? color, from = source.clone().setY(source.y + .7);
-  const foes = game.enemies.filter(e => e.hp > 0 && e.root.position.distanceTo(source) < 14 && !game.world.wallBetween(source, e.root.position))
+  const foes = game.foes.filter(e => e.hp > 0 && e.root.position.distanceTo(source) < 14 && !game.world.wallBetween(source, e.root.position))
     .sort((a, b) => a.root.position.distanceTo(source) - b.root.position.distanceTo(source));
   const facing = game.controller.avatar.rotation.y;
   const ahead = new THREE.Vector3(game.player.x + Math.sin(facing) * 5, 0, game.player.z + Math.cos(facing) * 5);

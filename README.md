@@ -8,13 +8,13 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 
 ## O que tem no jogo
 
-- Ilha com cidade, praia, lago, morros, moradores e bichos.
-- Dois personagens para escolher: Carlo Acutis e Terezinha.
-- Modo sobrevivência: 11 missões, vida, fome, dia e noite, e um chefe final.
+- Ilha com cidade, praia, dois lagos, morros, vulcão, campo elétrico, disco voador, capela, moradores e bichos.
+- Quatro personagens para escolher, cada um com um poder: Carlo Acutis, Terezinha, ET Bilu e São Miguel.
+- Modo sobrevivência: 12 missões, vida, fome, dia e noite, e um chefe final.
 - Modo livre, sem fome nem inimigos.
 - Construção de casas prontas ou peça por peça, com interior, porta e escada.
 - Coleta de madeira e pedra, fabricação de itens e pesca.
-- 7 monstrinhos originais para capturar.
+- 16 monstrinhos originais para capturar, com vida, fome, nível e duas habilidades cada: dragõezinhos, bichos da água, de choque e outros.
 - Jipe para dirigir.
 - Controles por teclado e mouse ou por toque.
 
@@ -38,6 +38,8 @@ Para jogar no celular pelo mesmo Wi-Fi, rode `node servidor.js celular` e abra n
 | Correr | Shift |
 | Pular / frear | Espaço |
 | Cortar, atacar, capturar, pescar | F |
+| Habilidades do bicho | 1 e 2 |
+| Poder do personagem | 3 |
 | Comer | Q |
 | Entrar e sair do jipe | E |
 | Olhar em volta | Arrastar o mouse |
@@ -55,6 +57,8 @@ No celular, use o joystick e os botões da tela, com o aparelho deitado.
 | `js/player.js` | Movimento e câmera |
 | `js/building.js` | Construção de casas |
 | `js/survival.js` | Missões, itens, dia e noite, inimigos |
+| `js/squad.js` | Vida, cuidados e nível dos bichos capturados |
+| `js/skills.js` | Habilidades, poderes e efeitos visuais |
 | `js/life.js` | Moradores e comportamento dos bichos |
 | `js/animals.js`, `js/monsters.js` | Modelos dos bichos e monstrinhos |
 | `js/woodcutting.js`, `js/vehicles.js` | Corte de árvores e jipe |

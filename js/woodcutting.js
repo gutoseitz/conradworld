@@ -38,9 +38,9 @@ export class Woodcutting {
     }
   }
 
-  // As árvores da ilha moram em uma única malha; aqui escondemos ou devolvemos os vértices de uma delas.
+  // As árvores da ilha moram em poucas malhas, uma por região; aqui escondemos ou devolvemos os vértices de uma delas.
   setGeometry(tree, visible) {
-    const attribute = this.world.solidMesh.geometry.attributes.position;
+    const attribute = tree.part.geometry.attributes.position;
     const from = tree.start * 3, size = tree.count * 3;
     tree.original ??= attribute.array.slice(from, from + size);
     if (visible) attribute.array.set(tree.original, from);
@@ -52,13 +52,13 @@ export class Woodcutting {
   /** Transforma a árvore em um objeto solto, para poder balançar e cair. */
   detach(tree) {
     if (tree.mesh) return;
-    const source = this.world.solidMesh.geometry, slice = name =>
+    const source = tree.part.geometry, slice = name =>
       new THREE.BufferAttribute(source.attributes[name].array.slice(tree.start * 3, (tree.start + tree.count) * 3), 3);
     const geometry = new THREE.BufferGeometry();
     for (const name of ["position", "normal", "color"]) geometry.setAttribute(name, slice(name));
     geometry.translate(-tree.x, -tree.y, -tree.z);
     this.setGeometry(tree, false);
-    tree.mesh = new THREE.Mesh(geometry, this.world.solidMesh.material);
+    tree.mesh = new THREE.Mesh(geometry, tree.part.material);
     tree.mesh.position.set(tree.x, tree.y, tree.z);
     tree.mesh.castShadow = tree.mesh.receiveShadow = true;
     this.scene.add(tree.mesh);

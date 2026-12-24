@@ -1,13 +1,22 @@
 import * as THREE from "three";
 import { Kit, MATERIALS, addTree } from "./kit.js";
 
-const SEA = -.9;
+export const SEA = -.9;
 const PI = Math.PI;
-const HILLS = [[52, -52, 20, 9], [-54, -50, 19, 7], [-52, 53, 21, 8], [53, 52, 18, 6], [-80, -60, 18, 10], [-60, 82, 16, 6], [62, 84, 16, 7], [30, -92, 15, 5]];
-export const LAKE = { x: -90, z: 24, r: 13 };
-export const PIER = 110; // onde o píer começa
+const HILLS = [[52, -52, 20, 9], [-54, -50, 19, 7], [-52, 53, 21, 8], [53, 52, 18, 6], [-80, -60, 18, 10], [-60, 82, 16, 6], [62, 84, 16, 7], [30, -92, 15, 5],
+  [-122, -82, 27, 15], [-70, 138, 20, 8], [140, 40, 17, 7], [60, -138, 18, 7], [-150, -14, 16, 6]];
+export const LAKES = [{ x: -90, z: 24, r: 13 }, { x: 106, z: 86, r: 18 }];
+export const PIER = 170; // onde o píer começa
+/** Regiões especiais: cada uma atrai um tipo de monstrinho. */
+export const ZONES = {
+  volcano: { x: -122, z: -82, r: 34, name: "Vulcão dos Dragões" },
+  lake: { x: 106, z: 86, r: 26, name: "Lago das Marés" },
+  storm: { x: 112, z: -98, r: 22, name: "Campo dos Raios" },
+  saucer: { x: -112, z: 92, r: 15, name: "Pouso do Bilu" },
+  chapel: { x: 30, z: -146, r: 13, name: "Capela de São Miguel" }
+};
 /** Lotes livres para construir: centro de cada um. */
-export const LOTS = [80, 94, 108].flatMap(x => [[x, 16], [x, -16]]);
+export const LOTS = [80, 94, 108, 122, 136, 150].flatMap(x => [[x, 16], [x, -16]]);
 const smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
 let seed = 7;
@@ -21,7 +30,7 @@ export class World {
     this.trees = [];    // árvores que podem ser cortadas
     this.floors = [];   // pisos planos: ruas, calçadas, píer
     this.kit = new Kit();
-    this.flora = new Kit(); // árvores e pedras, que podem ser cortadas
+    this.groves = new Map(); // árvores e pedras, que podem ser cortadas, separadas por região
     this.time = 0;
     this.group = new THREE.Group();
     this.group.name = "Ilha Conrad";
@@ -37,18 +46,31 @@ export class World {
     this.createNature();
     this.createLandmarks();
     this.group.add(this.kit.build());
-    const built = this.flora.build();
-    this.solidMesh = built.children[0];
-    this.solidMesh.material = this.createSeeThrough();
-    this.group.add(built);
+    // Uma malha por região: o que está fora da tela não é desenhado.
+    const seeThrough = this.createSeeThrough();
+    for (const grove of this.groves.values()) {
+      grove.mesh = grove.build().children[0];
+      grove.mesh.material = seeThrough;
+      this.group.add(grove.mesh);
+    }
+    for (const tree of this.trees) { tree.part = tree.grove.mesh; delete tree.grove; }
+  }
+  /** Região (quadrado de 80 m) onde a próxima árvore ou pedra será desenhada. */
+  enterGrove(x, z) {
+    const key = `${Math.round(x / 80)},${Math.round(z / 80)}`;
+    if (!this.groves.has(key)) this.groves.set(key, new Kit());
+    this.flora = this.groves.get(key);
   }
 
   // ---------- Consulta do mundo ----------
   shoreDistance(x, z) {
     return Math.min(this.coastRadius(Math.atan2(z, x)) - Math.hypot(x, z), this.lakeDistance(x, z));
   }
-  coastRadius(a) { return 125 + 5 * Math.sin(3 * a + .5) + 4 * Math.sin(5 * a + 1.3); }
-  lakeDistance(x, z) { return Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r; }
+  coastRadius(a) { return 185 + 5 * Math.sin(3 * a + .5) + 4 * Math.sin(5 * a + 1.3); }
+  nearestLake(x, z) {
+    return LAKES.reduce((a, b) => Math.hypot(x - a.x, z - a.z) - a.r <= Math.hypot(x - b.x, z - b.z) - b.r ? a : b);
+  }
+  lakeDistance(x, z) { const l = this.nearestLake(x, z); return Math.hypot(x - l.x, z - l.z) - l.r; }
   terrain(x, z) {
     const d = this.shoreDistance(x, z);
     if (d < 0) return Math.max(-4, -1.1 + d * .35);
@@ -56,6 +78,8 @@ export class World {
     for (const [hx, hz, r, height] of HILLS) {
       h += height * smooth(1 - Math.hypot(x - hx, z - hz) / r) * smooth((d - 3) / 10);
     }
+    const crater = Math.hypot(x - ZONES.volcano.x, z - ZONES.volcano.z);
+    if (crater < 7) h -= 4 * smooth((7 - crater) / 4);
     return h;
   }
   groundAt(x, z) {
@@ -123,9 +147,9 @@ export class World {
     }
     const lake = this.lakeDistance(p.x, p.z);
     if (lake < margin) { // empurra para a margem do lago
-      const d = Math.max(.01, lake + LAKE.r), out = (LAKE.r + margin) / d;
-      p.x = LAKE.x + (p.x - LAKE.x) * out;
-      p.z = LAKE.z + (p.z - LAKE.z) * out;
+      const water = this.nearestLake(p.x, p.z), d = Math.max(.01, lake + water.r), out = (water.r + margin) / d;
+      p.x = water.x + (p.x - water.x) * out;
+      p.z = water.z + (p.z - water.z) * out;
       return;
     }
     const r = Math.hypot(p.x, p.z), k = (r + this.shoreDistance(p.x, p.z) - margin) / r;
@@ -173,13 +197,14 @@ export class World {
   }
   /** Guarda onde a árvore recém-desenhada está na malha, para poder cortá-la. */
   registerTree(x, y, z, start, collider, kind = "tree") {
-    this.trees.push({ x, y, z, start, count: this.flora.vertices.solid - start, collider, kind });
+    this.trees.push({ x, y, z, start, count: this.flora.vertices.solid - start, collider, kind, grove: this.flora });
   }
   floor(x1, x2, z1, z2, y, color) {
     this.floors.push([x1, x2, z1, z2, y]);
     this.kit.at().box(x2 - x1, .5, z2 - z1, (x1 + x2) / 2, y - .25, (z1 + z2) / 2, color, { layer: "flat" });
   }
   tree(x, z, s = 1, color = pick(["#3f9c4c", "#57ad4e", "#338a52", "#74b84a"])) {
+    this.enterGrove(x, z);
     const y = this.groundAt(x, z);
     const start = this.flora.vertices.solid ?? 0;
     addTree(this.flora, x, y - .1, z, s, color, rnd() * 6);
@@ -270,7 +295,7 @@ export class World {
 
     const kit = new Kit();
     for (let i = 0; i < 16; i++) {
-      const a = i / 16 * PI * 2 + rnd() * .3, r = 130 + rnd() * 110, s = 6 + rnd() * 6;
+      const a = i / 16 * PI * 2 + rnd() * .3, r = 130 + rnd() * 190, s = 6 + rnd() * 6;
       kit.at(Math.cos(a) * r, 52 + rnd() * 35, Math.sin(a) * r, rnd() * 6);
       for (let j = -2; j <= 2; j++) {
         kit.blob(s * (1 - Math.abs(j) * .24), j * s * .85, rnd() * 1.5, (rnd() - .5) * s * .6, "#ffffff", { layer: "flat" });
@@ -283,15 +308,19 @@ export class World {
   }
 
   createTerrain() {
-    const geometry = new THREE.PlaneGeometry(300, 300, 190, 190).rotateX(-PI / 2);
+    const geometry = new THREE.PlaneGeometry(430, 430, 250, 250).rotateX(-PI / 2);
     const pos = geometry.attributes.position, colors = [];
     const grass = new THREE.Color("#6cbf4f"), dark = new THREE.Color("#4ea548");
+    const ash = new THREE.Color("#5b5250"), dry = new THREE.Color("#d9c95a");
+    const { volcano, storm } = ZONES;
     const sand = new THREE.Color("#f3dfa2"), wet = new THREE.Color("#cfae72"), c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), d = this.shoreDistance(x, z);
       pos.setY(i, this.terrain(x, z));
       const patch = .5 + .5 * Math.sin(x * .21 + Math.sin(z * .13) * 2) * Math.sin(z * .19 + 1);
       c.copy(grass).lerp(dark, patch * .75);
+      c.lerp(ash, smooth((volcano.r - Math.hypot(x - volcano.x, z - volcano.z)) / 9));
+      c.lerp(dry, smooth((storm.r - Math.hypot(x - storm.x, z - storm.z)) / 7) * .8);
       c.lerp(sand, 1 - smooth((d - 8) / 2.5));
       c.lerp(wet, 1 - smooth((d + .5) / 3));
       colors.push(c.r, c.g, c.b);
@@ -308,7 +337,7 @@ export class World {
       uniforms: { time: { value: 0 }, night: { value: 0 } },
       vertexShader: "varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
       fragmentShader: `varying vec3 w; uniform float time; uniform float night;
-        float shore(vec2 p){ float a = atan(p.y, p.x); return max(length(p) - 125. - 5.*sin(3.*a+.5) - 4.*sin(5.*a+1.3), 13. - distance(p, vec2(-90., 24.))); }
+        float shore(vec2 p){ float a = atan(p.y, p.x); return max(length(p) - 185. - 5.*sin(3.*a+.5) - 4.*sin(5.*a+1.3), ${LAKES.map(l => `${l.r.toFixed(1)} - distance(p, vec2(${l.x.toFixed(1)}, ${l.z.toFixed(1)}))`).reduce((a, b) => `max(${a}, ${b})`)}); }
         void main(){
           float d = shore(w.xz);
           float wob = sin(w.x*.35 + time*.8) * .5 + sin(w.z*.42 - time*.6) * .5;
@@ -324,7 +353,7 @@ export class World {
           gl_FragColor = vec4(c, 1.);
         }`
     });
-    const ocean = new THREE.Mesh(new THREE.CircleGeometry(445, 64).rotateX(-PI / 2), this.oceanMaterial);
+    const ocean = new THREE.Mesh(new THREE.CircleGeometry(640, 64).rotateX(-PI / 2), this.oceanMaterial);
     ocean.position.y = SEA;
     this.group.add(ocean);
   }
@@ -332,8 +361,8 @@ export class World {
   // ---------- Cidade ----------
   createStreets() {
     const ROAD = "#4d5662", WALK = "#c9ced2", CURB = "#aab1b7", LINE = "#ffe08a", WHITE = "#f4f5f7";
-    this.floor(-70, 115, -4, 4, .05, ROAD);
-    this.floor(-4, 4, -100, PIER, .06, ROAD);
+    this.floor(-130, 158, -4, 4, .05, ROAD);
+    this.floor(-4, 4, -160, PIER, .06, ROAD);
     for (const s of [-28, 28]) {
       this.floor(-32, 32, s - 4, s + 4, .07, ROAD);
       this.floor(s - 4, s + 4, -32, 32, .08, ROAD);
@@ -354,12 +383,12 @@ export class World {
     }
     // Faixas tracejadas e faixas de pedestre
     const dash = (x, z, alongX) => this.kit.at().box(alongX ? 1.8 : .16, .02, alongX ? .16 : 1.8, x, .1, z, LINE, flat);
-    for (let i = 8.5; i < 113; i += 3.6) {
+    for (let i = 8.5; i < PIER; i += 3.6) {
       if (i > 20.5 && i < 35.5) continue;
-      dash(i, 0, true);
-      if (i < 68) dash(-i, 0, true);
+      if (i < 156) dash(i, 0, true);
+      if (i < 128) dash(-i, 0, true);
       if (i < PIER - 2) dash(0, i, false);
-      if (i < 98) dash(0, -i, false);
+      if (i < 158) dash(0, -i, false);
     }
     for (const r of [-28, 28]) for (let i = 8.5; i < 21; i += 3.6) for (const s of [-1, 1]) { dash(s * i, r, true); dash(r, s * i, false); }
     for (const at of [-22.6, -5.6, 5.6, 22.6]) for (let i = -3; i <= 3; i++) {
@@ -524,23 +553,46 @@ export class World {
       if (Math.hypot(x - HILLS[0][0], z - HILLS[0][1]) < 7) return false; // farol
       return spots.every(s => Math.hypot(s[0] - x, s[1] - z) > gap);
     };
+    // Miolo da ilha: mesma sequência das versões anteriores, para nenhuma árvore nascer dentro das casas já construídas.
+    const core = (x, z) => {
+      const a = Math.atan2(z, x);
+      return Math.min(this.coastRadius(a) - 60 - Math.hypot(x, z), Math.hypot(x - LAKES[0].x, z - LAKES[0].z) - LAKES[0].r) >= 11;
+    };
     for (let i = 0; i < 5000 && spots.length < 230; i++) {
       const x = (rnd() - .5) * 236, z = (rnd() - .5) * 236;
-      if (this.shoreDistance(x, z) < 11 || !open(x, z, 4.2)) continue;
+      if (!core(x, z) || !open(x, z, 4.2)) continue;
       spots.push([x, z]);
       if (rnd() < .3) this.pine(x, z, .85 + rnd() * .5);
       else this.tree(x, z, .8 + rnd() * .55);
     }
-    for (let i = 0; i < 560; i++) {
-      const x = (rnd() - .5) * 236, z = (rnd() - .5) * 236;
-      if (this.shoreDistance(x, z) < 11 || !open(x, z, 1.2)) continue;
+    const details = (x, z) => {
       const kind = rnd();
       if (kind < .22) this.bush(x, z, .7 + rnd() * .6);
       else if (kind < .36) this.rock(x, z, .5 + rnd() * .9);
       else for (let j = 0; j < 4; j++) this.flower(x + rnd() * 1.6, z + rnd() * 1.6);
+    };
+    for (let i = 0; i < 560; i++) {
+      const x = (rnd() - .5) * 236, z = (rnd() - .5) * 236;
+      if (core(x, z) && open(x, z, 1.2)) details(x, z);
     }
-    for (let i = 0; i < 36; i++) {
-      const a = i / 36 * PI * 2 + rnd() * .12;
+
+    // Anel novo, em volta do miolo.
+    const outer = (x, z, gap) => !core(x, z) && this.shoreDistance(x, z) >= 11 && open(x, z, gap)
+      && Object.values(ZONES).every(zone => Math.hypot(x - zone.x, z - zone.z) > zone.r);
+    const total = spots.length + 210;
+    for (let i = 0; i < 5000 && spots.length < total; i++) {
+      const x = (rnd() - .5) * 360, z = (rnd() - .5) * 360;
+      if (!outer(x, z, 5)) continue;
+      spots.push([x, z]);
+      if (rnd() < .4) this.pine(x, z, .85 + rnd() * .6);
+      else this.tree(x, z, .8 + rnd() * .6);
+    }
+    for (let i = 0; i < 700; i++) {
+      const x = (rnd() - .5) * 360, z = (rnd() - .5) * 360;
+      if (outer(x, z, 1.4)) details(x, z);
+    }
+    for (let i = 0; i < 50; i++) {
+      const a = i / 50 * PI * 2 + rnd() * .09;
       if (Math.abs(Math.cos(a)) < .1 && Math.sin(a) > 0) continue;
       const r = this.coastRadius(a) - 5.5 - rnd() * 3;
       if (i % 5 === 4) this.rock(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4), 1.3);
@@ -548,6 +600,7 @@ export class World {
     }
   }
   pine(x, z, s) {
+    this.enterGrove(x, z);
     const y = this.groundAt(x, z), c = new THREE.Color("#2f7f56"), start = this.flora.vertices.solid ?? 0;
     this.flora.at(x, y - .1, z, rnd() * 6).cylinder(.15 * s, .22 * s, 1.2 * s, 0, .6 * s, 0, "#6b472f", 7);
     for (let i = 0; i < 4; i++) {
@@ -557,12 +610,14 @@ export class World {
     this.registerTree(x, y, z, start, this.pole(x, z, .3 * s, y + 4 * s, y - 1));
   }
   rock(x, z, s) {
+    this.enterGrove(x, z);
     const start = this.flora.vertices.solid ?? 0;
     const y = this.groundAt(x, z), c = pick(["#98a2aa", "#87929b", "#a9a69b"]);
     this.flora.at(x, y, z, rnd() * 6).blob(.75 * s, 0, .2 * s, 0, c).blob(.5 * s, .6 * s, .1 * s, .2 * s, c);
     this.registerTree(x, y, z, start, this.pole(x, z, .75 * s, y + .85 * s, y - 1), "rock");
   }
   palm(x, z, s) {
+    this.enterGrove(x, z);
     const start = this.flora.vertices.solid ?? 0;
     const y = this.groundAt(x, z), k = this.flora.at(x, y - .15, z, rnd() * 6);
     let px = 0;
@@ -607,6 +662,7 @@ export class World {
     k.add(new THREE.ExtrudeGeometry(sail, { depth: .05, bevelEnabled: false }), "#ffd98a", 5, .3, PIER + 22.2, { ry: PI / 2 });
 
     this.createLots();
+    this.createZones();
     // Farol no morro
     const [x, z] = HILLS[0], y = this.groundAt(x, z);
     k.at(x, y - .4, z).cylinder(2.6, 2.9, 1, 0, .5, 0, "#8d979f", 20);
@@ -618,11 +674,86 @@ export class World {
     this.pole(x, z, 2.7, y + 12, y - 2);
   }
 
+  /** Placa de madeira com o nome da região, virada para o centro da ilha. */
+  signpost(text, x, z) {
+    const y = this.groundAt(x, z), ry = Math.atan2(-x, -z), k = this.kit;
+    k.at(x, y, z, ry);
+    for (const s of [-1, 1]) k.box(.1, 2.2, .1, s * 1.4, 1.1, 0, "#7a5136");
+    k.box(3.6, .8, .16, 0, 2, 0, "#f7ead2");
+    for (const s of [-1, 1]) this.sign(text, "#f7ead2", "#6b3f22", 3.4, .66,
+      new THREE.Vector3(x + Math.sin(ry) * s * .09, y + 2, z + Math.cos(ry) * s * .09), ry + (s > 0 ? 0 : PI));
+    this.pole(x, z, .4, y + 2.4, y - 1);
+  }
+
+  createZones() {
+    const k = this.kit, glow = { layer: "glow" };
+    for (const { x, z, r, name } of Object.values(ZONES)) {
+      const d = Math.hypot(x, z), at = (d - r - 1) / d; // na chegada, do lado da cidade
+      this.signpost(name.toUpperCase(), x * at, z * at);
+    }
+    // Vulcão: lava na cratera e pedras quentes em volta
+    const { volcano, storm, saucer, chapel } = ZONES;
+    const lava = this.terrain(volcano.x, volcano.z) + .5;
+    k.at(volcano.x, lava, volcano.z).cylinder(5, 5, .1, 0, 0, 0, "#ff6a1f", 28, glow);
+    for (let i = 0; i < 9; i++) k.blob(.5 + rnd() * .5, Math.cos(i * 2.4) * (1 + i * .35), .02, Math.sin(i * 2.4) * (1 + i * .35), i % 2 ? "#ffc53d" : "#ff8f2b", { ...glow, detail: 0 });
+    this.pole(volcano.x, volcano.z, 4.6, lava + 3, lava - 3);
+    // Rios de lava escorrendo até o pé do morro
+    for (const [a0, end] of [[.35, 21], [1.5, 17], [2.9, 20], [4.6, 18]]) for (let r = 5.5; r < end; r += .75) {
+      const a = a0 + Math.sin(r * .5) * .12, x = volcano.x + Math.cos(a) * r, z = volcano.z + Math.sin(a) * r;
+      k.at(x, this.terrain(x, z), z, r).blob(.95 - r * .024, 0, -.42, 0, r % 1.5 < .75 ? "#ff6a1f" : "#ff8f2b", { ...glow, detail: 1 });
+    }
+    for (let i = 0; i < 22; i++) {
+      const a = i * 2.4, r = 9 + (i * 7.3) % 21, x = volcano.x + Math.cos(a) * r, z = volcano.z + Math.sin(a) * r;
+      if (this.shoreDistance(x, z) < 6) continue;
+      const y = this.groundAt(x, z), s = .5 + (i % 4) * .22;
+      k.at(x, y, z, i).blob(s, 0, s * .3, 0, i % 2 ? "#3f3836" : "#4d4442");
+      if (i % 3 === 0) k.blob(s * .35, s * .5, s * .5, s * .3, "#ff7a2a", { ...glow, detail: 0 });
+      this.pole(x, z, s * .9, y + s, y - 1);
+    }
+    // Campo dos Raios: torres com esferas elétricas
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * PI * 2, r = i % 2 ? 8 : 13, x = storm.x + Math.cos(a) * r, z = storm.z + Math.sin(a) * r, y = this.groundAt(x, z);
+      const h = 3.6 + (i % 3) * .9;
+      k.at(x, y, z).cylinder(.7, .9, .5, 0, .2, 0, "#56616e", 10).cylinder(.12, .2, h, 0, h / 2, 0, "#7c8791", 8);
+      for (let j = 0; j < 4; j++) k.cylinder(.5 - j * .07, .5 - j * .07, .12, 0, h * .45 + j * .42, 0, "#c97b3a", 14);
+      k.blob(.48, 0, h + .3, 0, "#9fe8ff", { ...glow, detail: 2 });
+      this.pole(x, z, .75, y + h, y - 1);
+    }
+    // Disco voador do Bilu
+    const sy = this.groundAt(saucer.x, saucer.z);
+    k.at(saucer.x, sy, saucer.z, .4);
+    const dome = new THREE.SphereGeometry(1.7, 20, 8, 0, PI * 2, 0, PI / 2);
+    k.cylinder(2.2, 4.6, .8, 0, 2.6, 0, "#c9d3dc", 28).cylinder(4.6, 2.6, .9, 0, 1.75, 0, "#9aa7b4", 28).add(dome, "#7cf0c0", 0, 2.95, 0, { layer: "glass" });
+    for (let i = 0; i < 12; i++) k.blob(.2, Math.cos(i * PI / 6) * 4.4, 2.2, Math.sin(i * PI / 6) * 4.4, i % 2 ? "#ffe04f" : "#7dffb2", { ...glow, detail: 0 });
+    for (let i = 0; i < 3; i++) { const a = i * PI * 2 / 3; k.cylinder(.1, .14, 1.7, Math.cos(a) * 2.6, .8, Math.sin(a) * 2.6, "#56616e", 8).cylinder(.4, .4, .1, Math.cos(a) * 2.6, .05, Math.sin(a) * 2.6, "#56616e", 12); }
+    k.box(1.1, .1, 2.6, 0, .75, 3.6, "#aab6c2", { rx: .62 });
+    for (const [r, w] of [[7, .5], [10, .35]]) k.add(new THREE.TorusGeometry(r, w, 4, 48).scale(1, 1, .06), "#c9b85a", 0, .03, 0, { rx: PI / 2, layer: "flat" });
+    this.pole(saucer.x, saucer.z, 4.2, sy + 3, sy - 1);
+    // Capela
+    const cy = this.groundAt(chapel.x, chapel.z), white = "#fbf7ee", blue = "#3f6f9c";
+    k.at(chapel.x, cy, chapel.z);
+    const gable = new THREE.Shape([new THREE.Vector2(-2.8, 0), new THREE.Vector2(2.8, 0), new THREE.Vector2(0, 2.4)]);
+    k.box(5.6, 4, 7, 0, 2, 0, white).add(new THREE.ExtrudeGeometry(gable, { depth: 7, bevelEnabled: false }), white, 0, 4, -3.5);
+    const slope = Math.atan2(2.4, 2.8), length = Math.hypot(2.4, 2.8) + .5;
+    for (const s of [-1, 1]) k.box(length, .2, 7.8, s * (Math.cos(slope) * length / 2 + .08), 6.45 - Math.sin(slope) * length / 2 + .1, 0, "#b5533c", { rz: -s * slope });
+    k.box(1.8, 7.4, 1.8, 0, 3.7, 3.6, white).cylinder(0, 1.5, 2, 0, 8.4, 3.6, "#b5533c", 4, { ry: PI / 4 });
+    k.box(.14, 1.3, .14, 0, 9.8, 3.6, "#ffd23f").box(.75, .14, .14, 0, 9.95, 3.6, "#ffd23f");
+    k.box(1.1, 2.2, .1, 0, 1.1, 4.52, "#6b4428").blob(.35, 0, 6.2, 4.4, "#ffd23f").cylinder(.5, .5, .1, 0, 3.6, 4.5, "#7cc4e6", 18, { rx: PI / 2, layer: "glass" });
+    for (const s of [-1, 1]) {
+      k.at(chapel.x, cy, chapel.z); // arbustos e flores mudam a origem
+      for (const u of [-1.8, 0, 1.8]) k.box(.1, 1.6, .8, s * 2.82, 2.2, u, "#7cc4e6", { layer: "glass" }).box(.08, 1.8, 1, s * 2.8, 2.2, u, blue);
+      this.bush(chapel.x + s * 3.6, chapel.z + 4.4);
+      for (let i = 0; i < 6; i++) this.flower(chapel.x + s * (1.6 + rnd() * 2), chapel.z + 6 + rnd() * 3);
+    }
+    this.solid(chapel.x, chapel.z, 5.8, 7.2, cy + 6, cy - 1);
+    this.solid(chapel.x, chapel.z + 3.6, 1.9, 1.9, cy + 8, cy - 1);
+  }
+
   createLots() {
     const k = this.kit;
     for (const s of [-1, 1]) {
-      this.floor(66, 115, Math.min(s * 4, s * 6), Math.max(s * 4, s * 6), .2, "#c9ced2");
-      for (const x of [73, 87, 101, 114]) this.lamp(x, s * 5.3, s > 0 ? PI : 0);
+      this.floor(66, 158, Math.min(s * 4, s * 6), Math.max(s * 4, s * 6), .2, "#c9ced2");
+      for (const x of [73, 87, 101, 115, 129, 143, 157]) this.lamp(x, s * 5.3, s > 0 ? PI : 0);
     }
     LOTS.forEach(([x, z], i) => {
       const s = Math.sign(z), flat = { layer: "flat" };

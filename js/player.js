@@ -19,6 +19,7 @@ export class PlayerController {
     this.cameraDistance = 5.5;
     this.lookIdle = 10;
     this.onTap = null;
+    this.boost = 0; // segundos restantes de velocidade extra
     this.busy = false; // parado enquanto dá um golpe de machado
 
     window.addEventListener("keydown", e => {
@@ -74,7 +75,8 @@ export class PlayerController {
     const wanted = new THREE.Vector3(cos * x - sin * y, 0, -sin * x - cos * y);
     if (wanted.lengthSq() > 1) wanted.normalize();
     const sprint = this.keys.ShiftLeft || this.keys.ShiftRight || Math.hypot(this.joystick.x, this.joystick.y) > .97;
-    wanted.multiplyScalar(sprint ? RUN : WALK);
+    this.boost = Math.max(0, this.boost - dt);
+    wanted.multiplyScalar((sprint ? RUN : WALK) * (this.boost > 0 ? 1.5 : 1));
     const grip = this.onGround ? 12 : 4;
     this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wanted.x, grip, dt);
     this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wanted.z, grip, dt);

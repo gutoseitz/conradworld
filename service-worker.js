@@ -1,4 +1,4 @@
-const CACHE_NAME = "conradworld-shell-v8";
+const CACHE_NAME = "conradworld-shell-v9";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -13,6 +13,8 @@ const APP_SHELL = [
   "./js/life.js",
   "./js/monsters.js",
   "./js/survival.js",
+  "./js/skills.js",
+  "./js/squad.js",
   "./js/animals.js",
   "./js/player.js",
   "./js/building.js",

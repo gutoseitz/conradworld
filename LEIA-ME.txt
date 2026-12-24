@@ -1,5 +1,15 @@
-CONRADWORLD PWA — PROTÓTIPO 0.5
+CONRADWORLD PWA — PROTÓTIPO 0.6
 ================================
+
+NOVIDADES DA 0.6 — PERSONAGENS, DRAGÕES E HABILIDADES
+- Ilha com mais que o dobro da área: Vulcão dos Dragões, Lago das Marés, Campo
+  dos Raios, Pouso do Bilu, Capela de São Miguel e 12 lotes.
+- Personagens novos: ET Bilu e São Miguel. Cada personagem tem um poder.
+- 9 bichos novos: 3 dragõezinhos, 3 da água e 3 de choque (16 no total).
+- Os bichos têm vida, fome e nível. Cuide deles na Mochila: Alimentar, Curar e
+  Carinho. Quem desmaia descansa na Mochila.
+- Cada bicho tem 2 habilidades: botões redondos ou teclas 1 e 2. O poder do
+  personagem é o botão dourado ou a tecla 3.
 
 NOVIDADES DA 0.5 — CASAS E MAPA MAIOR
 - Ilha cerca de 40% mais larga, com lago, novos morros e um bairro com 6 lotes.
@@ -41,7 +51,7 @@ CONTROLES
 - W/A/S/D ou setas: andar e dirigir      - Shift: correr
 - Espaço: pular / frear o jipe           - E: entrar e sair do jipe
 - F: ação do botão laranja (cortar, quebrar, atacar, capturar, pescar)
-- Q: comer
+- Q: comer                               - 1, 2 e 3: habilidades e poder
 - Arrastar na tela (mouse ou dedo): olhar em volta
 - Celular: joystick à esquerda (até a borda para correr) e botões à direita
 - Construir: escolha a peça e clique ou toque no chão

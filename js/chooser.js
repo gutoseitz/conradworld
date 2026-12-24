@@ -1,9 +1,9 @@
-// Tela "Escolha seu personagem": uma cena separada, com os personagens lado a lado.
+// Tela "Escolha seu personagem": uma cena separada, com os personagens em fileiras.
 import * as THREE from "three";
 import { Kit } from "./kit.js";
 import { Character, CHARACTERS } from "./character.js";
 
-const SPACE = { width: 1.75, height: 2.85, middle: .8 }; // área de cada personagem, em metros
+const SPACE = { width: 1.95, height: 2.85, middle: .8 }; // área de cada personagem, em metros
 
 export class Chooser {
   constructor() {
@@ -17,7 +17,8 @@ export class Chooser {
 
     const k = new Kit();
     k.cylinder(14, 14, .2, 0, -.32, 0, "#6fbf62", 48);
-    this.scene.add(k.build());
+    this.ground = k.build();
+    this.scene.add(this.ground);
     this.items = Object.entries(CHARACTERS).map(([id, { look }]) => {
       const base = new Kit().cylinder(.72, .78, .22, 0, -.11, 0, "#f4ecd8", 32).build();
       const ring = new Kit().cylinder(.77, .77, .05, 0, -.06, 0, "#5ce1b6", 32, { layer: "glow" }).build();
@@ -35,7 +36,7 @@ export class Chooser {
   }
 
   /** frame: retângulo da lista na tela; cada boneco fica no meio do seu botão. */
-  update(dt, width, height, frame) {
+  update(dt, width, height, frame, columns) {
     this.since += dt;
     for (const item of this.items) {
       const chosen = item.id === this.selected;
@@ -47,9 +48,12 @@ export class Chooser {
       item.body.root.rotation.y = goal;
       item.body.update(dt);
     }
-    const count = this.items.length, column = frame.width / count;
-    const scale = Math.min(frame.height / SPACE.height, column / SPACE.width); // pixels por metro
-    this.items.forEach(({ spot }, i) => spot.position.x = (i - (count - 1) / 2) * column / scale);
+    const count = this.items.length, rows = Math.ceil(count / columns);
+    const cell = { width: frame.width / columns, height: frame.height / rows };
+    const scale = Math.min(cell.height / SPACE.height, cell.width / SPACE.width); // pixels por metro
+    this.ground.visible = rows === 1;
+    this.items.forEach(({ spot }, i) => spot.position.set(
+      (i % columns - (columns - 1) / 2) * cell.width / scale, ((rows - 1) / 2 - Math.floor(i / columns)) * cell.height / scale, 0));
     const { camera } = this;
     camera.aspect = width / height;
     camera.position.set(0, SPACE.middle + .5, height / scale / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));

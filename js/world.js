@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Kit, MATERIALS, addTree } from "./kit.js";
+import { buildHouse, buildHospital, inHospitalLot } from "./homes.js";
 
 export const SEA = -.9;
 const PI = Math.PI;
@@ -42,7 +43,18 @@ export class World {
     this.createStreets();
     this.createCity();
     this.createPark(-14, 14);
+    this.rooms = [];  // interiores onde dá para entrar
+    this.beds = [];
+    this.doors = [];
+    // Casas somem na frente da câmera e perdem o teto quando o jogador entra; as construídas usam os mesmos valores.
+    this.houseView = { cone: { value: 1.6 }, hideAbove: { value: 1e5 } };
+    this.houseMaterials = Object.fromEntries(Object.keys(MATERIALS).map(name => [name, this.createSeeThrough(MATERIALS[name], this.houseView)]));
+    const cityKit = this.kit;
+    this.kit = new Kit();
     this.createSuburb();
+    buildHospital(this);
+    this.group.add(this.throughWalls(this.kit.build()));
+    this.kit = cityKit;
     this.createNature();
     this.createLandmarks();
     this.group.add(this.kit.build());
@@ -62,7 +74,17 @@ export class World {
     this.flora = this.groves.get(key);
   }
 
+  skipRandom(n) { while (n--) rnd(); }
+  throughWalls(group) {
+    for (const mesh of group.children) mesh.material = this.houseMaterials[Object.keys(MATERIALS).find(name => MATERIALS[name] === mesh.material)];
+    return group;
+  }
+
   // ---------- Consulta do mundo ----------
+  /** Interior onde o ponto está, se houver. */
+  roomAt(p) {
+    return this.rooms.find(r => p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ && (p.y === undefined || Math.abs(p.y - r.y) < 2.6));
+  }
   shoreDistance(x, z) {
     return Math.min(this.coastRadius(Math.atan2(z, x)) - Math.hypot(x, z), this.lakeDistance(x, z));
   }
@@ -128,13 +150,13 @@ export class World {
   }
   /** Ponto livre mais próximo, procurando em círculos cada vez maiores. */
   freeSpot(x, z) {
-    const test = new THREE.Vector3();
+    const test = new THREE.Vector3(), room = this.roomAt({ x, z });
     for (let r = 0; r < 12; r += .5) for (let i = 0; i < 12; i++) {
       const px = x + Math.cos(i * PI / 6) * r, pz = z + Math.sin(i * PI / 6) * r, y = this.groundAt(px, pz);
       test.set(px, y, pz);
       this.resolve(test, .4, y);
       this.keepOnIsland(test);
-      if (Math.hypot(test.x - px, test.z - pz) < .001) return test;
+      if (Math.hypot(test.x - px, test.z - pz) < .001 && this.roomAt(test) === room) return test; // não atravessa paredes
     }
     return test.set(0, this.groundAt(0, 8), 8);
   }
@@ -162,20 +184,20 @@ export class World {
       && p.y < (c.heightAt ? c.heightAt(p.x, p.z) : c.top);
   }
   /** Só o cenário barra a câmera: construções ficam transparentes. */
-  hits(p) { return this.colliders.some(c => !c.vehicle && !c.placed && this.inside(c, p)); }
+  hits(p) { return this.colliders.some(c => !c.vehicle && !c.placed && !c.home && this.inside(c, p)); }
   /** Há uma parede construída entre dois pontos? */
   wallBetween(a, b, height = 1) {
     const p = new THREE.Vector3();
     for (let t = .1; t < 1; t += .1) {
       p.lerpVectors(a, b, t).y += height;
-      if (this.colliders.some(c => c.placed && this.inside(c, p, .05))) return true;
+      if (this.colliders.some(c => (c.placed || c.home) && this.inside(c, p, .05))) return true;
     }
     return false;
   }
   /** Altura do teto logo acima de quem pula. */
   ceilingAt(x, z, y) {
     let h = Infinity;
-    for (const c of this.colliders) if (c.placed && !c.r && c.bottom > y + .6 && c.bottom < h && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) h = c.bottom;
+    for (const c of this.colliders) if ((c.placed || c.home) && !c.r && c.bottom > y + .6 && c.bottom < h && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) h = c.bottom;
     return h;
   }
   clearDistance(from, dir, max) {
@@ -268,6 +290,7 @@ export class World {
     mesh.position.copy(position);
     mesh.rotation.y = ry;
     this.group.add(mesh);
+    return mesh;
   }
 
   // ---------- Céu, terreno e mar ----------
@@ -504,47 +527,23 @@ export class World {
     for (const u of [-23, -12, 12, 23]) for (let side = 0; side < 4; side++) {
       const a = side * PI / 2; // casas viradas para a rua do anel
       const x = Math.sin(a) * -40 + Math.cos(a) * u, z = Math.cos(a) * -40 - Math.sin(a) * u;
-      this.house(x, z, a, walls[i % walls.length], roofs[(i * 2) % roofs.length]);
+      buildHouse(this, x, z, a, walls[i % walls.length], roofs[(i * 2) % roofs.length], i);
       i++;
     }
   }
 
-  house(x, z, ry, wall, roof) {
-    const W = 6.4, D = 5.6, H = 3, RH = 2.1, k = this.kit, y = this.groundAt(x, z);
-    k.at(x, y, z, ry);
-    k.box(W, H, D, 0, H / 2 + .1, 0, wall).box(W + .2, .4, D + .2, 0, .2, 0, "#8d979f");
-    const gable = new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, RH)]);
-    k.add(new THREE.ExtrudeGeometry(gable, { depth: D, bevelEnabled: false }), wall, 0, H + .1, -D / 2);
-    const A = Math.atan2(RH, W / 2), L = Math.hypot(RH, W / 2) + .55;
-    for (const s of [-1, 1]) {
-      k.box(L, .2, D + 1, s * (Math.cos(A) * L / 2 + Math.sin(A) * .1), H + .1 + RH - Math.sin(A) * L / 2 + Math.cos(A) * .1, 0, roof, { rz: -s * A });
-    }
-    k.box(.3, .2, D + 1.04, 0, H + RH + .28, 0, new THREE.Color(roof).multiplyScalar(.75));
-    k.box(.7, 1.6, .7, 1.7, H + 1.8, -1.2, "#a8604a").box(.86, .16, .86, 1.7, H + 2.65, -1.2, "#d5dade");
-    // porta, varandinha e caminho
-    k.box(1.25, 2.3, .1, 0, 1.3, D / 2 + .03, "#ffffff").box(1, 2.1, .1, 0, 1.2, D / 2 + .07, roof);
-    k.blob(.06, .36, 1.2, D / 2 + .15, "#ffd23f");
-    k.box(2.2, .16, 1.1, 0, .1, D / 2 + .55, "#c9ced2").box(2.3, .12, 1.3, 0, 2.7, D / 2 + .6, roof);
-    for (const s of [-1, 1]) k.box(.1, 2.6, .1, s * 1, 1.35, D / 2 + 1.1, "#ffffff");
-    k.box(1.2, .06, 2.4, 0, .02, D / 2 + 2, "#d9c9a5", { layer: "flat" });
-    for (const u of [-2.1, 2.1]) {
-      this.window(0, D / 2, u, 1.75, 1.1, 1.15);
-      k.box(1.3, .24, .3, u, .98, D / 2 + .2, "#8a5a3c");
-      for (const f of [-.4, 0, .4]) k.blob(.13, u + f, 1.16, D / 2 + .22, pick(["#ff6b81", "#ffd23f", "#ffffff"]), { detail: 0 });
-    }
-    for (const u of [-1.4, 1.4]) { this.window(1, W / 2, u, 1.75, 1, 1.15); this.window(3, W / 2, u, 1.75, 1, 1.15); }
-    k.cylinder(.42, .42, .1, 0, H + .9, D / 2 + .02, "#ffffff", 18, { rx: PI / 2 })
-      .cylinder(.32, .32, .12, 0, H + .9, D / 2 + .03, "#7cc4e6", 18, { rx: PI / 2, layer: "glass" });
-    const turned = Math.abs(Math.sin(ry)) > .5;
-    this.solid(x, z, turned ? D : W, turned ? W : D, y + H + 1.6);
-    // caixa de correio e arbustos
-    const local = (u, v) => [x + Math.cos(ry) * u + Math.sin(ry) * v, z - Math.sin(ry) * u + Math.cos(ry) * v];
-    const [mx, mz] = local(1.1, 5);
-    k.at(mx, this.groundAt(mx, mz), mz, ry).box(.08, .9, .08, 0, .45, 0, "#8a5a3c").round(.26, .26, .42, 0, 1, 0, "#e8483c", .08);
-    for (const u of [-2.7, 2.7]) this.bush(...local(u, 3.5), .8);
-  }
-
   // ---------- Natureza ----------
+  /** No terreno do hospital sorteia igual, mas joga o desenho fora: o resto da ilha não muda de lugar. */
+  plant(x, z, draw) {
+    if (!inHospitalLot(x, z)) return draw();
+    const { kit, groves } = this, trees = this.trees.length, colliders = this.colliders.length;
+    this.kit = new Kit();
+    this.groves = new Map();
+    draw();
+    Object.assign(this, { kit, groves });
+    this.trees.length = trees;
+    this.colliders.length = colliders;
+  }
   createNature() {
     const spots = [];
     const open = (x, z, gap) => {
@@ -562,8 +561,10 @@ export class World {
       const x = (rnd() - .5) * 236, z = (rnd() - .5) * 236;
       if (!core(x, z) || !open(x, z, 4.2)) continue;
       spots.push([x, z]);
-      if (rnd() < .3) this.pine(x, z, .85 + rnd() * .5);
-      else this.tree(x, z, .8 + rnd() * .55);
+      this.plant(x, z, () => {
+        if (rnd() < .3) this.pine(x, z, .85 + rnd() * .5);
+        else this.tree(x, z, .8 + rnd() * .55);
+      });
     }
     const details = (x, z) => {
       const kind = rnd();
@@ -573,7 +574,7 @@ export class World {
     };
     for (let i = 0; i < 560; i++) {
       const x = (rnd() - .5) * 236, z = (rnd() - .5) * 236;
-      if (core(x, z) && open(x, z, 1.2)) details(x, z);
+      if (core(x, z) && open(x, z, 1.2)) this.plant(x, z, () => details(x, z));
     }
 
     // Anel novo, em volta do miolo.
@@ -797,7 +798,7 @@ export class World {
     this.oceanMaterial.uniforms.night.value = k;
     this.clouds.children[0].material.emissiveIntensity = .7 * (1 - k * .93);
     MATERIALS.glass.emissiveIntensity = k * .75;
-    if (this.builtGlass) this.builtGlass.emissiveIntensity = k * .6;
+    this.houseMaterials.glass.emissiveIntensity = k * .75;
   }
 
   update(dt, camera) {

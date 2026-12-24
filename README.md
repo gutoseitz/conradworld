@@ -9,6 +9,8 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 ## O que tem no jogo
 
 - Ilha com cidade, praia, dois lagos, morros, vulcão, campo elétrico, disco voador, capela, moradores e bichos.
+- 16 casas e um hospital onde dá para entrar. No hospital, a enfermeira e o bicho dela curam o time todo.
+- 21 missões dadas pelos moradores, com recompensas.
 - Quatro personagens para escolher, cada um com um poder: Carlo Acutis, Terezinha, ET Bilu e São Miguel.
 - Modo sobrevivência: 12 missões, vida, fome, dia e noite, e um chefe final.
 - Modo livre, sem fome nem inimigos.
@@ -37,7 +39,7 @@ Para jogar no celular pelo mesmo Wi-Fi, rode `node servidor.js celular` e abra n
 | Andar e dirigir | W A S D ou setas |
 | Correr | Shift |
 | Pular / frear | Espaço |
-| Cortar, atacar, capturar, pescar | F |
+| Cortar, atacar, capturar, pescar, conversar, dormir | F |
 | Habilidades do bicho | 1 e 2 |
 | Poder do personagem | 3 |
 | Comer | Q |
@@ -59,6 +61,9 @@ No celular, use o joystick e os botões da tela, com o aparelho deitado.
 | `js/survival.js` | Missões, itens, dia e noite, inimigos |
 | `js/squad.js` | Vida, cuidados e nível dos bichos capturados |
 | `js/skills.js` | Habilidades, poderes e efeitos visuais |
+| `js/homes.js` | Casas dos moradores e hospital, por dentro e por fora |
+| `js/quests.js` | Conversas e missões dos moradores |
+| `js/items.js` | Itens da mochila |
 | `js/life.js` | Moradores e comportamento dos bichos |
 | `js/animals.js`, `js/monsters.js` | Modelos dos bichos e monstrinhos |
 | `js/woodcutting.js`, `js/vehicles.js` | Corte de árvores e jipe |

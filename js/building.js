@@ -1,6 +1,7 @@
 // Construção: peças de casa, móveis, casas prontas e demolição.
 import * as THREE from "three";
 import { Kit, MATERIALS, addTree } from "./kit.js";
+import { moveDoors, inHospitalLot } from "./homes.js";
 
 const WALL_H = 2.5, STAIR_H = 2.5, ROOF_STEP = .6;
 export const PALETTE = ["#f7ead2", "#ffffff", "#f3a58c", "#8ec6e0", "#a8d69a", "#f5cf6b", "#c4afe6"];
@@ -123,9 +124,8 @@ export class BuildingSystem {
     this.raycaster = new THREE.Raycaster();
 
     // Paredes e telhado somem quando tapam o jogador ou quando ele está dentro de casa.
-    this.view = { cone: { value: 1.6 }, hideAbove: { value: 1e5 } };
-    this.materials = { ...MATERIALS };
-    for (const layer of ["solid", "flat", "glass", "glow"]) this.materials[layer] = world.createSeeThrough(MATERIALS[layer], this.view);
+    this.view = world.houseView;
+    this.materials = world.houseMaterials;
     this.templates = {};
     for (const type of [...Object.keys(PIECES), "leaf", "slab"]) if (type !== "roof") {
       const kit = new Kit();
@@ -283,6 +283,8 @@ export class BuildingSystem {
   problem(spot) {
     if (spot.error) return spot.error;
     if (spot.remove || spot.replace || spot.cover) return null;
+    if (this.world.roomAt({ x: spot.x, z: spot.z })) return "Esta casa já tem dono";
+    if (inHospitalLot(spot.x, spot.z)) return "Aqui é o terreno do hospital";
     const solid = c => !c.placed, p = new THREE.Vector3();
     const blocked = (x, z, reach, y, filter) => {
       this.world.resolve(p.set(x, 0, z), reach, y, false, filter);
@@ -524,7 +526,7 @@ export class BuildingSystem {
   /** Há um teto construído sobre o jogador? */
   get sheltered() {
     const p = this.avatar.position;
-    return this.placed.some(i => (i.type === "roof" || i.type === "floor") && i.y > p.y + 1.2 && Math.abs(i.x - p.x) < 1.05 && Math.abs(i.z - p.z) < 1.05);
+    return !!this.world.roomAt(p) || this.placed.some(i => (i.type === "roof" || i.type === "floor") && i.y > p.y + 1.2 && Math.abs(i.x - p.x) < 1.05 && Math.abs(i.z - p.z) < 1.05);
   }
 
   /** Tem porta e telhado suficientes para ser uma casa? */
@@ -537,8 +539,10 @@ export class BuildingSystem {
     const p = this.avatar.position;
     const here = i => Math.abs(i.x - p.x) < 1.05 && Math.abs(i.z - p.z) < 1.05;
     // Dentro: há teto em cima, ou piso embaixo com paredes por perto (casa em obra).
-    this.indoor = !driving && (this.placed.some(i => (i.type === "roof" || i.type === "floor") && i.y > p.y + 1.2 && here(i))
+    this.room = driving ? null : this.world.roomAt(p);
+    this.indoor = !driving && (!!this.room || this.placed.some(i => (i.type === "roof" || i.type === "floor") && i.y > p.y + 1.2 && here(i))
       || this.placed.some(i => i.type === "floor" && here(i) && Math.abs(i.y + .2 - p.y) < .5) && this.placed.some(i => PIECES[i.type].edge && Math.abs(i.y - p.y) < 1 && Math.hypot(i.x - p.x, i.z - p.z) < 3));
+    moveDoors(this.world, dt, p, driving);
     this.view.cone.value = THREE.MathUtils.damp(this.view.cone.value, this.indoor ? 12 : 1.6, 8, dt);
     this.view.hideAbove.value = this.indoor ? p.y + 2.27 : 1e5;
     for (const { item, leaf } of this.entries) if (leaf) {

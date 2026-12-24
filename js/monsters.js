@@ -144,6 +144,20 @@ const MODELS = {
     for (let i = -2; i <= 2; i++) k.add(new THREE.ConeGeometry(.024, .06, 4), "#ffffff", i * .055, .275, .335, { rx: Math.PI });
   },
 
+  axolina: (k, wing) => { // axolote enfermeira: mora no hospital, não dá para capturar
+    k.round(.48, .46, .46, 0, .3, 0, "#ffd9e2", .16).round(.32, .3, .06, 0, .27, .21, "#ffffff", .028);
+    k.round(.62, .46, .46, 0, .76, .05, "#ffd9e2", .17);
+    feet(k, "#ffb9c9", .14);
+    for (const s of [-1, 1]) {
+      k.round(.12, .16, .14, s * .27, .38, .08, "#ffb9c9", .045);
+      wing(s, .28, .8, -.02, w => { for (const a of [-.45, .1, .65]) w.round(.3, .075, .07, s * Math.cos(a) * .15, Math.sin(a) * .15, 0, "#ff7f9f", .03, { rz: s * a }).blob(.055, s * Math.cos(a) * .3, Math.sin(a) * .3, 0, "#ff5f86", { detail: 0 }); });
+    }
+    k.round(.14, .2, .4, 0, .24, -.36, "#ffc9d6", .06);
+    k.box(.2, .06, .03, 0, .3, .25, "#2fae7d", glow).box(.06, .2, .03, 0, .3, .25, "#2fae7d", glow);
+    k.round(.34, .13, .24, 0, 1.03, .05, "#ffffff", .04).round(.37, .045, .27, 0, .98, .05, "#2fae7d", .018);
+    face(k, .78, .285, .15);
+  },
+
   // ---- Bichos de choque ----
   choquinho: k => { // ouriço elétrico
     k.blob(.34, 0, .36, -.02, "#2f6f86", { detail: 2 }).round(.4, .34, .16, 0, .34, .22, "#ffe9b8", .07);
@@ -217,6 +231,8 @@ export const MONSTERS = {
 for (const [type, data] of Object.entries(MONSTERS)) {
   SPECIES[type] = { name: data.name, sound: data.sound, speed: 1.3, radius: .32, height: data.element === "wind" ? 1.45 : 1.2, swims: data.swims, hop: .16, monster: true, make: () => creature(MODELS[type]) };
 }
+
+SPECIES.axolina = { name: "Axolina", sound: ["Axo-axo! 💖", "Li-li-lina!"], speed: 1, radius: .32, height: 1.25, hop: .16, make: () => creature(MODELS.axolina) };
 
 export function makeShadow(king = false) {
   const { root } = creature(k => {

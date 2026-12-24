@@ -48,6 +48,7 @@ export class Squad {
       game.toast(`${species.icon} ${species.name}: ${found.data.name}!`);
       cast(game, found.data, game.companion.root.position, species.color, bonus(pet));
       if (game.enabled) game.state.stats.skills++;
+      game.quests.count("skill");
     }
     game.changed();
   }
@@ -66,6 +67,7 @@ export class Squad {
     pet.food = Math.min(100, pet.food + (key === "fish" ? 55 : 30));
     this.heal(pet, key === "fish" ? 16 : 8);
     game.toast(`${name} comeu ${key === "fish" ? "um peixe 🐟" : "uma maçã 🍎"}`);
+    game.quests.count("care");
     game.changed();
   }
   cure(pet) {
@@ -85,6 +87,7 @@ export class Squad {
     if (pet === this.pet) game.effects.burst(game.companion.root.position, "#ff7fa5", 10, 1.2);
     game.toast(`💖 ${name} adorou o carinho!`);
     this.train(pet, 1);
+    game.quests.count("care");
     game.changed();
   }
   train(pet, xp) {
@@ -135,7 +138,7 @@ export class Squad {
     if (pet) {
       const species = MONSTERS[pet.type], [icon, name, bar] = button.children;
       icon.textContent = species.icon;
-      name.textContent = `${pet.food < 20 && this.game.enabled ? "🍽️ " : ""}Nv ${pet.level}`;
+      name.textContent = `${pet.food < 20 && this.game.enabled ? "🍽️" : `Nv ${pet.level}`}`;
       bar.firstElementChild.style.width = `${pet.hp / maxHp(pet) * 100}%`;
       button.setAttribute("aria-label", `Cuidar de ${species.name}, vida ${Math.ceil(pet.hp)} de ${maxHp(pet)}`);
     }

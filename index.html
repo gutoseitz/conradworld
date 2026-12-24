@@ -27,7 +27,7 @@
   <main id="game">
     <div id="game-canvas"></div>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.6</small></div></div>
+      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.7</small></div></div>
       <div class="top-actions">
         <span id="save-status" class="save-status">● Salvamento ativo</span>
         <button id="menu-button" class="icon-button" aria-label="Menu">☰</button>
@@ -37,6 +37,7 @@
     <section class="hud-left">
       <div id="mission" class="mission-card"><span class="eyebrow">SEU MUNDO</span><strong>Ilha Conrad</strong><small>Explore e construa à vontade</small><div id="arrow" class="hidden"><b>⬆</b><span></span></div></div>
       <div class="inventory-chip">🎒 <span id="wood-count">Madeira: 12</span></div>
+      <button id="quest-chip" class="hidden" aria-label="Trocar a missão seguida"><b>⬆</b><span></span><i></i></button>
     </section>
 
     <section id="survival-hud">
@@ -81,6 +82,7 @@
       <div class="panel-heading"><strong>Mochila</strong><button class="close-panel" data-close="inventory-panel">✕</button></div>
       <div id="bag"></div>
     </div>
+    <section id="dialog" class="hidden" aria-live="polite"><strong></strong><p></p><small></small><div></div></section>
     <div id="speech" class="hidden"><strong></strong><span></span></div>
     <div id="banner"><strong></strong><span></span></div>
     <div id="toast" role="status"></div>

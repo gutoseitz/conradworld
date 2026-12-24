@@ -27,7 +27,7 @@
   <main id="game">
     <div id="game-canvas"></div>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.7</small></div></div>
+      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.8</small></div></div>
       <div class="top-actions">
         <span id="save-status" class="save-status">● Salvamento ativo</span>
         <button id="menu-button" class="icon-button" aria-label="Menu">☰</button>
@@ -44,6 +44,7 @@
       <div class="bars">
         <div class="bar">❤️<div><i id="hp-bar"></i></div></div>
         <div class="bar">🍗<div><i id="hunger-bar"></i></div></div>
+        <div class="bar" title="Seu nível">⭐<div><i id="xp-bar"></i></div><b id="level">1</b></div>
       </div>
       <div><span id="clock"></span><button id="eat-button" aria-label="Comer (tecla Q)">🍎 0</button></div>
     </section>
@@ -82,6 +83,9 @@
       <div class="panel-heading"><strong>Mochila</strong><button class="close-panel" data-close="inventory-panel">✕</button></div>
       <div id="bag"></div>
     </div>
+    <div class="foe-tag hidden"><span></span><div><i></i></div></div>
+    <div class="foe-tag hidden"><span></span><div><i></i></div></div>
+    <div class="foe-tag hidden"><span></span><div><i></i></div></div>
     <section id="dialog" class="hidden" aria-live="polite"><strong></strong><p></p><small></small><div></div></section>
     <div id="speech" class="hidden"><strong></strong><span></span></div>
     <div id="banner"><strong></strong><span></span></div>

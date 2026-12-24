@@ -3,10 +3,10 @@ import { MONSTERS } from "./monsters.js";
 import { CHARACTERS } from "./character.js";
 import { POWERS, cast } from "./skills.js";
 
-export const MAX_LEVEL = 10;
+export const MAX_LEVEL = 20;
 const PET_COOLDOWN = 25; // segundos entre um carinho e outro
 
-export const newPet = type => ({ type, hp: MONSTERS[type].hp, food: 80, level: 1, xp: 0 });
+export const newPet = (type, level = 1) => ({ type, hp: MONSTERS[type].hp + 8 * (level - 1), food: 80, level, xp: 0 });
 export const maxHp = pet => MONSTERS[pet.type].hp + 8 * (pet.level - 1);
 export const bonus = pet => 1 + .15 * (pet.level - 1);
 export const xpNeeded = pet => 4 * pet.level;
@@ -103,7 +103,7 @@ export class Squad {
   /** Golpe recebido pelo bicho que está em campo. */
   hurt(amount) {
     const { game, pet } = this;
-    if (!pet || game.shield > 0 || pet.safe > 0) return;
+    if (!pet || !game.enabled || game.shield > 0 || pet.safe > 0) return;
     pet.safe = 1.1;
     pet.hp = Math.max(0, pet.hp - amount);
     game.effects.burst(game.companion.root.position, "#ff5b6b", 5, 1);
@@ -118,7 +118,7 @@ export class Squad {
 
   update(dt) {
     for (const [key, left] of this.cooldowns) left > dt ? this.cooldowns.set(key, left - dt) : this.cooldowns.delete(key);
-    const { game } = this, fighting = game.enemies.length > 0;
+    const { game } = this, fighting = game.foes.length > 0;
     this.list.forEach(pet => {
       if (pet !== this.pet) { // descansando na mochila
         this.heal(pet, dt * .6);
@@ -169,6 +169,6 @@ export class Squad {
         <small>${s.skills.map(k => `${k.icon} ${k.name}`).join(" · ")}</small>
         <div class="pet-care"><button data-care="feed" data-pet="${i}">🍎 Alimentar</button><button data-care="cure" data-pet="${i}">🧃 Curar</button><button data-care="cuddle" data-pet="${i}">💖 Carinho</button></div></div>`;
     }).join("");
-    return `<h3 id="pets-title">Seus bichos · ${kinds} de ${total} tipos</h3>${cards || "<p class=\"muted\">Nenhum ainda. Chegue perto de um e jogue uma cápsula!</p>"}`;
+    return `<h3 id="pets-title">Seus bichos · ${kinds} de ${total} tipos</h3>${cards || "<p class=\"muted\">Nenhum ainda. Desafie um bicho, vença a luta e jogue uma cápsula!</p>"}`;
   }
 }

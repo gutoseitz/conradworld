@@ -160,6 +160,7 @@ export class Quests {
     for (const [k, n] of Object.entries(q.bring ?? {})) k === "wood" ? game.addWood(-n) : game.items[k] -= n;
     for (const [k, n] of Object.entries(q.reward)) k === "wood" ? game.addWood(n) : game.items[k] += n;
     if (q.xp && game.squad.pet) game.squad.train(game.squad.pet, q.xp);
+    game.gainXp(12);
     delete this.save.active[q.id];
     this.save.done.push(q.id);
     this.save.tracked = null;

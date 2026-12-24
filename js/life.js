@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { Character } from "./character.js";
 import { SPECIES, makeGull, makeButterfly } from "./animals.js";
-import { PIER } from "./world.js";
+import { PIER, SEA } from "./world.js";
 
 const TALK = 3.2, NPC_VIEW = 80, ANIMAL_VIEW = 60;
 const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -35,7 +35,8 @@ const PEOPLE = [
 const HERDS = [
   ["dog", 1, -14, 20, 6], ["cat", 1, -9, 9, 5], ["cat", 1, 14, 34, 5], ["cat", 1, 34, -13, 5],
   ["cow", 4, -58, 20, 9], ["sheep", 4, 58, 22, 9], ["pig", 3, 58, -20, 7], ["capybara", 4, -68, -17, 7],
-  ["chicken", 5, 17, 55, 6], ["duck", 4, -66, 32, 5], ["rabbit", 3, -48, -46, 9], ["rabbit", 2, 47, 50, 8], ["sheep", 3, 24, 92, 8], ["rabbit", 3, -30, -84, 9], ["capybara", 3, -88, 48, 6], ["crab", 7, 0, 0, 0]
+  ["chicken", 5, 17, 55, 6], ["duck", 4, -66, 32, 5], ["rabbit", 3, -48, -46, 9], ["rabbit", 2, 47, 50, 8], ["sheep", 3, 24, 92, 8], ["rabbit", 3, -30, -84, 9], ["capybara", 3, -88, 48, 6], ["crab", 7, 0, 0, 0],
+  ["sheep", 4, -40, 150, 8], ["cow", 3, 150, 62, 8], ["pig", 3, -28, -150, 7], ["duck", 5, 106, 112, 5], ["rabbit", 4, -158, 40, 8], ["capybara", 4, 82, 98, 6]
 ];
 
 export class Life {
@@ -62,7 +63,7 @@ export class Life {
     this.gulls = Array.from({ length: 9 }, (_, i) => {
       const gull = makeGull();
       scene.add(gull.root);
-      return { ...gull, angle: i * 2.1, radius: 78 + i * 8, height: 17 + (i % 4) * 4, speed: (.07 + (i % 3) * .015) * (i % 2 ? 1 : -1) };
+      return { ...gull, angle: i * 2.1, radius: 78 + i * 13, height: 17 + (i % 4) * 4, speed: (.07 + (i % 3) * .015) * (i % 2 ? 1 : -1) };
     });
     const flowers = [[-14, 14], [-9, 10], [-19, 18], [-15, 21], [40, 8], [-41, -7], [12, 47], [50, 30]];
     this.butterflies = flowers.map(([x, z], i) => {
@@ -105,8 +106,9 @@ export class Life {
     model.root.position.copy(this.world.freeSpot(x + Math.cos(a) * spread, z + Math.sin(a) * spread));
     model.root.rotation.y = Math.random() * 6;
     this.scene.add(model.root);
+    if (range && spec.swims) model.root.position.set(x, SEA, z); // selvagem: nasce dentro do lago
     return { ...spec, ...model, says: spec.sound, type, home: new THREE.Vector3(x, 0, z), range,
-      wait: Math.random() * 4, target: null, phase: Math.random() * 6, speedNow: 0, walk: 0, line: i, pace: spec.speed, stuck: 0 };
+      wait: Math.random() * 4, target: null, phase: Math.random() * 6, speedNow: 0, walk: 0, line: i, inWater: !!(range && spec.swims), pace: spec.speed, stuck: 0 };
   }
 
   /** Move em direção a um ponto, desviando do que for sólido. Devolve a velocidade real. */
@@ -125,6 +127,12 @@ export class Life {
   }
   settle(who, dt) {
     const p = who.root.position;
+    if (who.inWater) { // fica nadando perto da margem, ao alcance de uma cápsula
+      const lake = this.world.nearestLake(p.x, p.z), dx = p.x - lake.x, dz = p.z - lake.z, d = Math.hypot(dx, dz) || .01;
+      const r = THREE.MathUtils.clamp(d, lake.r - 5, lake.r - 2);
+      p.set(lake.x + dx / d * r, SEA - .12 + Math.sin(this.time * 1.8 + who.line + who.home.x) * .06, lake.z + dz / d * r);
+      return;
+    }
     this.world.resolve(p, who.radius, p.y, false, who.follows ? c => !c.door : undefined);
     this.world.keepOnIsland(p, who.beach ? 1.5 : 3);
     p.y = THREE.MathUtils.damp(p.y, this.world.floorAt(p.x, p.z, p.y), 18, dt);
@@ -210,7 +218,10 @@ export class Life {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * animal.range;
       const goal = new THREE.Vector3(animal.home.x + Math.cos(a) * r, 0, animal.home.z + Math.sin(a) * r);
       const shore = this.world.shoreDistance(goal.x, goal.z);
-      if (animal.beach ? shore > 2 && shore < 9 : shore > 9) animal.target = goal;
+      if (animal.inWater) { // próximo ponto ao longo da margem
+        const lake = this.world.nearestLake(p.x, p.z), at = Math.atan2(p.z - lake.z, p.x - lake.x) + (Math.random() < .5 ? .35 : -.35);
+        animal.target = new THREE.Vector3(lake.x + Math.cos(at) * (lake.r - 3), 0, lake.z + Math.sin(at) * (lake.r - 3));
+      } else if (animal.beach ? shore > 2 && shore < 9 : shore > 9) animal.target = goal;
     }
 
     // Animação
@@ -235,6 +246,8 @@ export class Life {
       animal.tail.rotation.z = Math.sin(t * (excited ? 13 : 2)) * (excited ? .5 : .2);
     }
     if (animal.hop || animal.sideways) root.children[0].position.y = Math.abs(Math.sin(animal.phase)) * (animal.hop ?? .03) * w;
+    if (animal.inWater && speed < .05) this.settle(animal, dt); // continua boiando
+    if (animal.wings) for (const { side, mesh } of animal.wings) mesh.rotation.y = side * (Math.sin(t * (7 + w * 9)) * .45 + .15);
     if (animal.hop && animal.head) animal.head.position.y = .3 + root.children[0].position.y;
     return playing && !animal.follows && animal.says && !this.vehicles.driving && p.distanceTo(player) < 1.9 + animal.radius;
   }

@@ -27,7 +27,7 @@
   <main id="game">
     <div id="game-canvas"></div>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.5</small></div></div>
+      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.6</small></div></div>
       <div class="top-actions">
         <span id="save-status" class="save-status">● Salvamento ativo</span>
         <button id="menu-button" class="icon-button" aria-label="Menu">☰</button>
@@ -70,6 +70,12 @@
       <div id="colors"></div>
       <div><button id="pieces-button">📋 Peças</button><button id="remove-button" data-piece="remove">🔨 Demolir</button><button id="undo-button">↩ Desfazer</button></div>
     </div>
+    <section id="squad">
+      <button id="pet-button" class="hidden"><span></span><b></b><div><i></i></div></button>
+      <button data-skill="0" class="hidden"><span></span><b></b></button>
+      <button data-skill="1" class="hidden"><span></span><b></b></button>
+      <button data-skill="2" class="power"><span></span><b></b></button>
+    </section>
     <div id="sleep"></div>
     <div id="inventory-panel" class="panel hidden">
       <div class="panel-heading"><strong>Mochila</strong><button class="close-panel" data-close="inventory-panel">✕</button></div>

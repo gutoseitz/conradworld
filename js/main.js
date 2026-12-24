@@ -8,6 +8,7 @@ import { Woodcutting } from "./woodcutting.js";
 import { VehicleSystem } from "./vehicles.js";
 import { Life } from "./life.js";
 import { Survival } from "./survival.js";
+import { POWERS } from "./skills.js";
 import { loadGame, saveGame, resetGame } from "./save.js";
 
 const mount = document.querySelector("#game-canvas");
@@ -125,7 +126,7 @@ function showPanel(id) {
 }
 const survival = new Survival({
   scene, world, controller, vehicles, building, life, woodcutting, saveData, toast, addWood, persist,
-  lights: { sun, sky: skyLight }, getWood: () => wood
+  lights: { sun, sky: skyLight }, getWood: () => wood, playing: () => playing
 });
 woodcutting.hasSword = () => survival.items.sword > 0;
 if (survival.state.stats.wood || survival.state.day > 1) $("#play-button").textContent = `CONTINUAR SOBREVIVÊNCIA · DIA ${survival.state.day}`;
@@ -174,7 +175,7 @@ function closeChooser(confirmed) {
   done?.();
 }
 $("#character-list").innerHTML = Object.entries(CHARACTERS).map(([id, { name }]) =>
-  `<button data-character="${id}"><b>${name}</b></button>`).join("");
+  `<button data-character="${id}"><b>${name}<small>${POWERS[id].icon} ${POWERS[id].name}</small></b></button>`).join("");
 $("#character-list").addEventListener("click", e => {
   const button = e.target.closest("[data-character]");
   if (button) pick(button.dataset.character);
@@ -187,7 +188,14 @@ $("#character-button").addEventListener("click", () => {
 });
 $("#play-button").addEventListener("click", () => openChooser(() => play(true)));
 $("#free-button").addEventListener("click", () => openChooser(() => play(false)));
-$("#inventory-button").addEventListener("click", () => showPanel("inventory-panel"));
+function openBag(section) {
+  survival.renderBag();
+  showPanel("inventory-panel");
+  if (section) $(section).scrollIntoView({ block: "start" });
+  else $("#inventory-panel").scrollTop = 0;
+}
+$("#inventory-button").addEventListener("click", () => openBag());
+$("#pet-button").addEventListener("click", () => openBag("#pets-title"));
 $("#menu-button").addEventListener("click", () => showPanel("menu-panel"));
 document.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => {
   $("#" + btn.dataset.close).classList.add("hidden");
@@ -305,7 +313,7 @@ function animate(now) {
   adaptQuality(now - lastTime);
   lastTime = now;
   if (choosing) {
-    chooser.update(dt, viewWidth, viewHeight, $("#character-list").getBoundingClientRect());
+    chooser.update(dt, viewWidth, viewHeight, $("#character-list").getBoundingClientRect(), viewHeight > viewWidth ? 2 : Object.keys(CHARACTERS).length);
     renderer.render(chooser.scene, chooser.camera);
     return;
   }

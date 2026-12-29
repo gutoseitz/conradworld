@@ -1,5 +1,5 @@
 // Tela de troca: os bichos da bolsa, os que ficaram no hospital e os cuidados de cada um.
-import { MONSTERS } from "./monsters.js";
+import { MONSTERS, tallness } from "./monsters.js";
 import { BAG_LIMIT, MAX_LEVEL, maxHp, xpNeeded } from "./squad.js";
 
 const percent = (value, total) => `${Math.max(0, Math.min(100, value / total * 100))}%`;
@@ -62,7 +62,8 @@ export class Team {
     const rest = stored.length ? `<h3>No hospital com a Aurora · ${stored.length}</h3><p class="muted">${this.atHospital ? "Escolha um bicho para levar ou deixar aqui." : "Para levar um deles, vá até o hospital da rua leste."}</p><div class="team-slots">${stored.map(p => face(p, list.indexOf(p))).join("")}</div>` : "";
     const kinds = new Set(list.map(p => p.type)).size;
     this.body.innerHTML = `<h3>Na bolsa · ${bag.length} de ${BAG_LIMIT}</h3><div class="team-slots">${slots}</div>${this.details()}${rest}
-      <p class="muted">Coleção: ${kinds} de ${Object.keys(MONSTERS).length} tipos</p>`;
+      <p class="muted">Coleção: ${kinds} de ${Object.keys(MONSTERS).length} tipos</p>
+      <h3>Monstros gigantes</h3><p class="muted">${Object.entries(MONSTERS).filter(([, m]) => m.giant).map(([type, m]) => `${list.some(p => p.type === type) ? "✅" : "👑"} ${m.name}: ${m.place}, a partir do nível ${m.from}`).join("<br>")}</p>`;
   }
   details() {
     const { squad, state } = this.game, i = this.picked, pet = squad.list[i];
@@ -77,7 +78,7 @@ export class Team {
         + button("feed", "🍎 Alimentar") + button("cure", "🧃 Curar") + button("cuddle", "💖 Carinho")
         + (this.atHospital ? button("store", "🏥 Deixar aqui") : "");
     }
-    return `<section class="team-details"><strong>${s.icon} ${s.name} · Nv ${pet.level}</strong><small>${s.skills.map(k => `${k.icon} ${k.name}`).join(" · ")}</small>
+    return `<section class="team-details"><strong>${s.icon} ${s.name} · Nv ${pet.level} · ${tallness(pet.type, pet.level)} m</strong><small>${s.giant ? "👑 Gigante · " : ""}${s.skills.map(k => `${k.icon} ${k.name}`).join(" · ")}</small>
       <div class="team-bars">${bar(`❤️ ${Math.ceil(pet.hp)}/${max}`, "hp", percent(pet.hp, max))}${bar(`🍗 ${Math.round(pet.food)}%`, "food", percent(pet.food, 100))}${bar(`⭐ ${top ? "máx." : `${pet.xp}/${xpNeeded(pet)}`}`, "xp", top ? "100%" : percent(pet.xp, xpNeeded(pet)))}</div>
       <div class="team-actions">${actions}</div></section>`;
   }

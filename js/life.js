@@ -195,9 +195,13 @@ export class Life {
   }
 
   /** Cada companheiro anda de um lado do jogador. */
-  besidePlayer(side) {
-    const { position, rotation } = this.controller.avatar;
-    return new THREE.Vector3(position.x + Math.cos(rotation.y) * side * 1.5, 0, position.z - Math.sin(rotation.y) * side * 1.5);
+  besidePlayer(side, wide = 0) {
+    const { position, rotation } = this.controller.avatar, far = 1.5 + wide;
+    if (wide) { // os grandes ficam à esquerda da tela e um pouco à frente, sem tampar a câmera
+      const { yaw } = this.controller, sin = Math.sin(yaw), cos = Math.cos(yaw);
+      return new THREE.Vector3(position.x - cos * far - sin * .8, 0, position.z + sin * far - cos * .8);
+    }
+    return new THREE.Vector3(position.x + Math.cos(rotation.y) * side * far, 0, position.z - Math.sin(rotation.y) * side * far);
   }
 
   updateAnimal(animal, dt, playing) {
@@ -209,12 +213,13 @@ export class Life {
     if (animal.scared > 0) { animal.scared -= dt; speed = this.flee(animal, player, 4.5, dt); } else
     if (danger && !animal.follows) speed = this.flee(animal, danger, 4 + animal.pace, dt);
     else if (animal.follows) {
-      const gap = Math.hypot(player.x - p.x, player.z - p.z);
+      const wide = animal.radius > .7 ? animal.radius - .45 : 0, gap = Math.hypot(player.x - p.x, player.z - p.z) - wide;
+      const place = this.besidePlayer(animal.side, wide), away = wide ? Math.hypot(place.x - p.x, place.z - p.z) > (animal.speedNow > .3 ? .3 : 1.1) : gap > (animal.speedNow > .3 ? 1.9 : 2.8);
       if (gap > 30 || animal.stuck > 4) {
         const yaw = this.controller.yaw; // reaparece atrás da câmera
         p.copy(this.world.freeSpot(player.x + Math.sin(yaw) * 9, player.z + Math.cos(yaw) * 9));
         animal.stuck = 0;
-      } else if (gap > (animal.speedNow > .3 ? 1.9 : 2.8)) speed = this.move(animal, this.besidePlayer(animal.side), Math.min(13, 1.5 + (gap - 1.6) * 2.4), dt);
+      } else if (away) speed = this.move(animal, place, THREE.MathUtils.clamp(1.5 + (gap - 1.6) * 2.4, wide ? 2.5 : 0, 13), dt);
       else { this.settle(animal, dt); animal.stuck = 0; }
     } else if (animal.target) {
       speed = this.move(animal, animal.target, animal.pace, dt, !animal.sideways);
@@ -306,7 +311,13 @@ export class Life {
       if (wants && d < best) { best = d; speaker = who; }
     };
     // O que está longe não aparece nem gasta processamento.
-    const awake = (who, view) => who.root.visible = who.follows || who.root.position.distanceTo(focus) < view;
+    // Um bicho grande encostado na câmera some por um instante, para não tampar a tela.
+    const covers = ({ size = 1, height, root: { position: p } }) => size > 1.4 && Math.hypot(camera.position.x - p.x, camera.position.y - p.y - height / 2, camera.position.z - p.z) < size * .85;
+    const awake = (who, view) => {
+      const near = who.follows || who.root.position.distanceTo(focus) < view;
+      who.root.visible = near && !(playing && covers(who));
+      return near;
+    };
     for (const person of this.people) if (awake(person, NPC_VIEW)) consider(person, this.updatePerson(person, dt, playing));
     for (const animal of this.animals) if (awake(animal, ANIMAL_VIEW)) consider(animal, this.updateAnimal(animal, dt, playing));
 

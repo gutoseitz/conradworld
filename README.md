@@ -18,6 +18,7 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 - Coleta de madeira e pedra, fabricação de itens e pesca.
 - Lutas com bichos selvagens: é preciso vencer antes de capturar. O jogador e os bichos sobem até o nível 20.
 - 16 monstrinhos originais, com vida, fome, nível e duas habilidades cada: dragõezinhos, bichos da água, de choque e outros.
+- Bolsa com até 5 bichos e tela de troca, com animação da cápsula. Os outros ficam no hospital.
 - Jipe para dirigir.
 - Controles por teclado e mouse ou por toque.
 
@@ -43,6 +44,7 @@ Para jogar no celular pelo mesmo Wi-Fi, rode `node servidor.js celular` e abra n
 | Cortar, atacar, capturar, pescar, conversar, dormir | F |
 | Habilidades do bicho | 1 e 2 |
 | Poder do personagem | 3 |
+| Trocar de bicho | T |
 | Comer | Q |
 | Entrar e sair do jipe | E |
 | Olhar em volta | Arrastar o mouse |
@@ -61,6 +63,8 @@ No celular, use o joystick e os botões da tela, com o aparelho deitado.
 | `js/building.js` | Construção de casas |
 | `js/survival.js` | Missões, itens, dia e noite, inimigos |
 | `js/squad.js` | Vida, cuidados e nível dos bichos capturados |
+| `js/team.js` | Tela de troca de bichos |
+| `js/capsule.js` | Animação da cápsula |
 | `js/skills.js` | Habilidades, poderes e efeitos visuais |
 | `js/homes.js` | Casas dos moradores e hospital, por dentro e por fora |
 | `js/quests.js` | Conversas e missões dos moradores |

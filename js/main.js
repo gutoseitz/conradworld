@@ -191,14 +191,13 @@ $("#character-button").addEventListener("click", () => {
 });
 $("#play-button").addEventListener("click", () => openChooser(() => play(true)));
 $("#free-button").addEventListener("click", () => openChooser(() => play(false)));
-function openBag(section) {
+function openBag() {
   survival.renderBag();
   showPanel("inventory-panel");
-  if (section) $(section).scrollIntoView({ block: "start" });
-  else $("#inventory-panel").scrollTop = 0;
+  $("#inventory-panel").scrollTop = 0;
 }
 $("#inventory-button").addEventListener("click", () => openBag());
-$("#pet-button").addEventListener("click", () => openBag("#pets-title"));
+$("#pet-button").addEventListener("click", () => survival.team.show());
 $("#menu-button").addEventListener("click", () => showPanel("menu-panel"));
 document.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => {
   $("#" + btn.dataset.close).classList.add("hidden");
@@ -253,11 +252,11 @@ function pressAction() {
 }
 chopButton.addEventListener("pointerdown", e => { e.preventDefault(); pressAction(); });
 for (const type of ["pointerup", "pointercancel", "blur"]) window.addEventListener(type, () => woodcutting.held = false);
-window.addEventListener("keydown", e => { if (e.code === "KeyF" && playing && !e.repeat) pressAction(); });
+window.addEventListener("keydown", e => { if (e.code === "KeyF" && playing && !survival.team.open && !e.repeat) pressAction(); });
 window.addEventListener("keyup", e => { if (e.code === "KeyF") woodcutting.held = false; });
 // Tira o foco dos botões para o Espaço pular em vez de clicar de novo.
 document.addEventListener("click", () => document.activeElement?.blur());
-window.addEventListener("keydown", e => { if (e.code === "KeyE" && playing && !e.repeat) $("#vehicle-button").click(); });
+window.addEventListener("keydown", e => { if (e.code === "KeyE" && playing && !survival.team.open && !e.repeat) $("#vehicle-button").click(); });
 $("#vehicle-button").addEventListener("click", () => {
   const driving = vehicles.toggle();
   $("#vehicle-button").classList.toggle("active", driving);

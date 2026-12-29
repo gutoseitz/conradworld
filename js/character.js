@@ -491,6 +491,12 @@ export class Character {
       this.torso.rotation.x += .16 - up * .28;
       this.torso.rotation.y += -.2 * up + .12;
     }
+    if (this.toss != null && this.swing === null) { // arremessa a cápsula: braço atrás, depois à frente
+      const ease = THREE.MathUtils.smoothstep, back = ease(this.toss, 0, .25), front = ease(this.toss, .25, .5), end = ease(this.toss, .7, 1);
+      this.arms[0].shoulder.rotation.x = (-2.7 * back + 1.5 * front) * (1 - end);
+      this.arms[0].elbow.rotation.x = (-1.1 * back + 1 * front) * (1 - end);
+      this.torso.rotation.x += (-.12 * back + .3 * front) * (1 - end);
+    }
     if (this.habit) this.moveHabit(dt, w, a);
   }
 

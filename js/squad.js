@@ -4,6 +4,7 @@ import { CHARACTERS } from "./character.js";
 import { POWERS, cast } from "./skills.js";
 
 export const MAX_LEVEL = 20;
+export const BAG_LIMIT = 5; // bichos que o jogador carrega; os outros ficam no hospital
 const PET_COOLDOWN = 25; // segundos entre um carinho e outro
 
 export const newPet = (type, level = 1) => ({ type, hp: MONSTERS[type].hp + 8 * (level - 1), food: 80, level, xp: 0 });
@@ -25,6 +26,8 @@ export class Squad {
   }
   get list() { return this.game.state.monsters; }
   get pet() { return this.list[this.game.state.active] ?? null; }
+  get bag() { return this.list.filter(p => !p.stored); }
+  get stored() { return this.list.filter(p => p.stored); }
   get power() { return POWERS[this.game.saveData.character]; }
 
   /** Botões 0 e 1: habilidades do bicho; 2: poder do personagem. */
@@ -37,6 +40,8 @@ export class Squad {
     const { game } = this, found = this.skill(i);
     if (!game.playing() || !found) return;
     if (game.vehicles.driving) return game.toast("Saia do jipe para usar habilidades");
+    if (game.team.open) return;
+    if (i < 2 && game.companion.held) return; // ainda está saindo da cápsula
     const wait = this.cooldowns.get(found.key) ?? 0;
     if (wait > 0) return game.toast(`${found.data.icon} Pronto em ${Math.ceil(wait)} s`);
     this.cooldowns.set(found.key, found.data.cd);
@@ -50,6 +55,36 @@ export class Squad {
       if (game.enabled) game.state.stats.skills++;
       game.quests.count("skill");
     }
+    game.changed();
+  }
+
+  // ---------- Troca ----------
+  /** Chama o bicho i, ou guarda se ele já está em campo. Devolve se deu certo. */
+  swap(i) {
+    const { game } = this, pet = this.list[i];
+    if (!pet || pet.stored) return false;
+    if (pet.down) { game.toast("Ele precisa descansar um pouco ou tomar um Suco mágico 🧃"); return false; }
+    if (game.throwing || game.show.busy) { game.toast("Espere a cápsula voltar"); return false; }
+    game.state.active = game.state.active === i ? -1 : i;
+    game.summon(true);
+    if (this.pet) game.toast(`🔮 Vai, ${MONSTERS[pet.type].name}!`);
+    game.changed();
+    return true;
+  }
+  /** Deixa o bicho no hospital. */
+  store(i) {
+    const { game } = this, pet = this.list[i];
+    if (i === game.state.active) { game.state.active = -1; game.summon(); }
+    pet.stored = true;
+    game.toast(`🏥 ${MONSTERS[pet.type].name} ficou com a Aurora`);
+    game.changed();
+  }
+  /** Leva para a bolsa um bicho que estava no hospital. */
+  take(i) {
+    const { game } = this, pet = this.list[i];
+    if (this.bag.length >= BAG_LIMIT) return game.toast(`A bolsa está cheia (${BAG_LIMIT}). Deixe um bicho aqui primeiro`);
+    delete pet.stored;
+    game.toast(`🎒 ${MONSTERS[pet.type].name} entrou na bolsa`);
     game.changed();
   }
 
@@ -110,9 +145,9 @@ export class Squad {
     if (pet.hp > 0) return;
     pet.down = true;
     game.state.active = -1;
-    game.summon();
-    const ready = this.list.some(p => !p.down);
-    game.banner(`${MONSTERS[pet.type].name} desmaiou`, ready ? "Ele descansa na Mochila. Chame outro bicho!" : "Ele descansa na Mochila. Um Suco mágico 🧃 ajuda");
+    game.summon(true);
+    const ready = this.bag.some(p => !p.down);
+    game.banner(`${MONSTERS[pet.type].name} desmaiou`, ready ? "Ele descansa na cápsula. Chame outro bicho!" : "Ele descansa na cápsula. Um Suco mágico 🧃 ajuda");
     game.changed();
   }
 
@@ -134,7 +169,13 @@ export class Squad {
 
   render() {
     const { pet } = this, button = this.ui["pet-button"];
-    button.classList.toggle("hidden", !pet);
+    button.classList.toggle("hidden", !this.list.length);
+    if (!pet && this.list.length) { // todos nas cápsulas
+      button.children[0].textContent = "🔮";
+      button.children[1].textContent = "Chamar";
+      button.children[2].firstElementChild.style.width = "0";
+      button.setAttribute("aria-label", "Escolher um bicho");
+    }
     if (pet) {
       const species = MONSTERS[pet.type], [icon, name, bar] = button.children;
       icon.textContent = species.icon;
@@ -156,19 +197,8 @@ export class Squad {
     });
   }
 
-  /** Lista de cuidados mostrada na mochila. */
+  /** Resumo mostrado na mochila; os cuidados e a troca ficam na tela dos bichos. */
   html() {
-    const kinds = new Set(this.list.map(p => p.type)).size, total = Object.keys(MONSTERS).length;
-    const cards = this.list.map((pet, i) => {
-      const s = MONSTERS[pet.type], here = pet === this.pet, max = maxHp(pet);
-      return `<div class="pet-card"><div class="pet-top"><span>${s.icon} <b>${s.name}</b> · Nv ${pet.level}</span>
-        <button data-monster="${i}" class="${here ? "on" : pet.down ? "off" : ""}">${here ? "Com você" : pet.down ? "Desmaiado" : "Chamar"}</button></div>
-        <div class="pet-bars"><span>❤️ ${Math.ceil(pet.hp)}/${max}</span><div><i class="hp" style="width:${pet.hp / max * 100}%"></i></div>
-        <span>🍗 ${Math.round(pet.food)}%</span><div><i class="food" style="width:${pet.food}%"></i></div>
-        <span>⭐ ${pet.level >= MAX_LEVEL ? "máx." : `${pet.xp}/${xpNeeded(pet)}`}</span><div><i class="xp" style="width:${pet.level >= MAX_LEVEL ? 100 : pet.xp / xpNeeded(pet) * 100}%"></i></div></div>
-        <small>${s.skills.map(k => `${k.icon} ${k.name}`).join(" · ")}</small>
-        <div class="pet-care"><button data-care="feed" data-pet="${i}">🍎 Alimentar</button><button data-care="cure" data-pet="${i}">🧃 Curar</button><button data-care="cuddle" data-pet="${i}">💖 Carinho</button></div></div>`;
-    }).join("");
-    return `<h3 id="pets-title">Seus bichos · ${kinds} de ${total} tipos</h3>${cards || "<p class=\"muted\">Nenhum ainda. Desafie um bicho, vença a luta e jogue uma cápsula!</p>"}`;
+    return `<h3>Seus bichos</h3><div class="inventory-row"><span>🔮 Na bolsa: ${this.bag.length} de ${BAG_LIMIT}${this.stored.length ? `<small>${this.stored.length} no hospital</small>` : ""}</span><button data-team="1">Ver e trocar</button></div>`;
   }
 }

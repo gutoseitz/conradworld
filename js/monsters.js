@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { Kit } from "./kit.js";
 import { SPECIES } from "./animals.js";
+import { GIANTS, GIANT_MODELS } from "./giants.js";
 
 const glow = { layer: "glow" };
 
@@ -226,11 +227,28 @@ export const MONSTERS = {
   enguilux: { name: "Enguilux", icon: "🐍", element: "electric", chance: .5, power: 2, hp: 42, sound: ["Bzzzum…"], color: "#7df3ff", zone: "storm", skills: [
     { icon: "⚡", name: "Corrente elétrica", kind: "chain", dmg: 4, targets: 5, cd: 9 }, { icon: "💡", name: "Clarão", kind: "area", dmg: 0, r: 9, stun: 4, cd: 17 }] },
   trovolt: { name: "Trovolt", icon: "🐂", element: "electric", chance: .4, power: 3, hp: 54, sound: ["Muuu-BRUM!"], color: "#ffe04f", zone: "storm", skills: [
-    { icon: "🌩️", name: "Trovão", kind: "strike", dmg: 9, r: 3, stun: 1, cd: 12 }, { icon: "🐂", name: "Investida", kind: "bolt", dmg: 6, push: 6, cd: 8 }] }
+    { icon: "🌩️", name: "Trovão", kind: "strike", dmg: 9, r: 3, stun: 1, cd: 12 }, { icon: "🐂", name: "Investida", kind: "bolt", dmg: 6, push: 6, cd: 8 }] },
+  ...GIANTS
 };
+Object.assign(MODELS, GIANT_MODELS);
 for (const [type, data] of Object.entries(MONSTERS)) {
-  SPECIES[type] = { name: data.name, sound: data.sound, speed: 1.3, radius: .32, height: data.element === "wind" ? 1.45 : 1.2, swims: data.swims, hop: .16, monster: true, make: () => creature(MODELS[type]) };
+  SPECIES[type] = { name: data.name, sound: data.sound, speed: 1.3, radius: data.giant ? .5 : .32, height: data.giant ? 1.5 : data.element === "wind" ? 1.45 : 1.2, swims: data.swims, hop: .16, monster: true, make: () => creature(MODELS[type]) };
 }
+
+/** Tamanho conforme o nível: no 1 é filhote (0,8) e no 20 tem quase o dobro (1,56). Os gigantes multiplicam isso. */
+export const sizeOf = (type, level) => (MONSTERS[type].size ?? 1) * (.8 + .04 * (level - 1));
+/** Ao lado do jogador o gigante anda menor, para não tampar a visão. */
+export const petSizeOf = (type, level) => sizeOf(type, level) * (MONSTERS[type].giant ? .6 : 1);
+/** Altura do companheiro em metros, para mostrar nas telas. */
+export const tallness = (type, level) => (SPECIES[type].height * petSizeOf(type, level)).toFixed(1).replace(".", ",");
+/** Muda o corpo, o espaço que ocupa e a altura de um bicho. */
+export function resize(animal, size) {
+  const { radius, height } = SPECIES[animal.type];
+  Object.assign(animal, { size, radius: radius * size, height: height * size });
+  animal.root.scale.setScalar(size);
+}
+/** Quanto o corpo passa do tamanho comum: aumenta o alcance de quem luta com ele. */
+export const girth = animal => animal.size ? Math.max(0, animal.radius - .32) : 0;
 
 SPECIES.axolina = { name: "Axolina", sound: ["Axo-axo! 💖", "Li-li-lina!"], speed: 1, radius: .32, height: 1.25, hop: .16, make: () => creature(MODELS.axolina) };
 

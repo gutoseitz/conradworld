@@ -7,7 +7,7 @@ import { PIER, ZONES } from "./world.js";
 
 const TALK = 2.6;
 const ofElement = (...list) => pet => list.includes(MONSTERS[pet.type].element);
-const DRAGONS = ["draguim", "dragelo", "draceu"];
+const DRAGONS = ["draguim", "dragelo", "draceu", "vulcanor"];
 const place = key => ({ x: ZONES[key].x, z: ZONES[key].z, r: ZONES[key].r, name: ZONES[key].name });
 
 /**

@@ -9,6 +9,7 @@ import { Effects } from "./skills.js";
 import { Squad, BAG_LIMIT, newPet, bonus, maxHp } from "./squad.js";
 import { CapsuleShow } from "./capsule.js";
 import { Team } from "./team.js";
+import { Fishing } from "./fishing.js";
 import { Wilds, TOP_LEVEL, playerMaxHp, playerBonus, playerXp } from "./wild.js";
 
 const DAY_SECONDS = 330, NIGHT_AT = .7, FIRE_RADIUS = 6.5;
@@ -78,7 +79,6 @@ export class Survival {
     this.wildClock = 0;
     this.giantClock = 0;
     this.hudClock = 0;
-    this.fishing = 0;
     this.hurt = 0;
     this.safe = 0;
     this.darkness = 0;
@@ -87,6 +87,7 @@ export class Survival {
     this.shield = 0;
     this.effects = new Effects(this.scene);
     this.show = new CapsuleShow(this);
+    this.fishing = new Fishing(this);
     this.squad = new Squad(this);
     this.team = new Team(this);
     this.quests = new Quests(this);
@@ -443,6 +444,7 @@ export class Survival {
     this.safe = 1.1;
     this.state.hp -= amount;
     this.hurt = 1;
+    this.fishing.stop(); // levou um golpe: solta a vara
     if (this.state.hp <= 0) this.faint();
   }
   /** Cura o jogador e o bicho que está com ele. */
@@ -542,7 +544,7 @@ export class Survival {
   /** O que o botão laranja faz agora; null deixa para o corte de árvores. */
   action(tree) {
     if (this.vehicles.driving) return null;
-    if (this.fishing > 0) return { icon: "🎣", label: "Pescando…", run() {} };
+    if (this.fishing.busy) return { icon: "🎣", label: "Pescando…", run() {} };
     const enemy = this.nearest(this.foes.filter(e => e.hp > 0 && this.distance(e.root.position) < 4 + girth(e) && !this.world.wallBetween(this.player, e.root.position)));
     if (enemy && this.distance(enemy.root.position) < (enemy.king ? 3.6 : 2.3 + girth(enemy))) return { icon: "⚔️", label: "Atacar", target: enemy };
     if (this.enabled && this.state.crystals.length === 5 && !this.state.lit && this.distance(LIGHTHOUSE) < 5.5) return { icon: "💡", label: "Acender farol", run: () => this.lightUp() };
@@ -554,7 +556,7 @@ export class Survival {
     if (battle && battle.icon !== "⚔️") return battle; // a cápsula vem antes da árvore
     if (tree) return null;
     if (battle) return battle;
-    if (Math.abs(this.player.x) < 3 && this.player.z > PIER + 16 || this.world.lakeDistance(this.player.x, this.player.z) < 3) return { icon: "🎣", label: "Pescar", run: () => { this.fishing = 3; } };
+    if (this.fishing.spot()) return { icon: "🎣", label: "Pescar", run: () => this.fishing.start() };
     return null;
   }
   sleep() {
@@ -649,13 +651,8 @@ export class Survival {
     this.giantClock = missing ? this.giantClock + dt : 0;
     if (this.giantClock > GIANT_BACK) { this.giantClock = 0; this.spawnWild(missing); }
 
-    if (this.fishing > 0 && dt > 0 && (this.fishing -= dt) <= 0) {
-      const lucky = Math.random() < .75;
-      if (lucky) this.items.fish++;
-      this.toast(lucky ? "🐟 Você pescou um peixe!" : "O peixe escapou… tente de novo");
-      this.changed();
-    }
-    this.controller.busy ||= this.fishing > 0 || this.team.open;
+    this.fishing.update(dt);
+    this.controller.busy ||= this.fishing.busy || this.team.open;
 
     for (const p of this.pickups) {
       if (p.back > 0) { p.back -= dt; if (p.back <= 0) p.mesh.visible = true; continue; }

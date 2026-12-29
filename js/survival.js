@@ -6,7 +6,9 @@ import { LOTS, PIER, LAKES, ZONES } from "./world.js";
 import { ITEMS } from "./items.js";
 import { Quests } from "./quests.js";
 import { Effects } from "./skills.js";
-import { Squad, newPet, bonus, maxHp } from "./squad.js";
+import { Squad, BAG_LIMIT, newPet, bonus, maxHp } from "./squad.js";
+import { CapsuleShow } from "./capsule.js";
+import { Team } from "./team.js";
 import { Wilds, TOP_LEVEL, playerMaxHp, playerBonus, playerXp } from "./wild.js";
 
 const DAY_SECONDS = 330, NIGHT_AT = .7, FIRE_RADIUS = 6.5;
@@ -36,7 +38,7 @@ const MISSIONS = [
   { text: "Derrote o Rei das Sombras!", hint: "A fogueira não assusta o rei. Lute!", progress: s => [s.won ? 1 : 0, 1], target: g => g.king?.root.position }
 ];
 
-const newState = () => ({ version: 4, level: 1, xp: 0, hp: 100, hunger: 100, time: .06, day: 1, mission: 0, lit: false, won: false, crystals: [], monsters: [], active: -1,
+const newState = () => ({ version: 5, level: 1, xp: 0, hp: 100, hunger: 100, time: .06, day: 1, mission: 0, lit: false, won: false, crystals: [], monsters: [], active: -1,
   stats: { wood: 0, stone: 0, fires: 0, ate: 0, nights: 0, kills: 0, skills: 0 } });
 
 export class Survival {
@@ -59,6 +61,12 @@ export class Survival {
       this.state.xp = 0;
       this.state.version = 4;
     }
+    if (this.state.version === 4) { // a bolsa ganhou limite: quem passa dele fica guardado no hospital
+      const { monsters, active } = this.state;
+      const order = monsters.map((_, i) => i).sort((a, b) => (b === active) - (a === active)); // o que está em campo não sai
+      for (const i of order.slice(BAG_LIMIT)) monsters[i].stored = true;
+      this.state.version = 5;
+    }
     this.enabled = false;
     this.enemies = [];
     this.king = null;
@@ -76,7 +84,9 @@ export class Survival {
     this.throwing = false;
     this.shield = 0;
     this.effects = new Effects(this.scene);
+    this.show = new CapsuleShow(this);
     this.squad = new Squad(this);
+    this.team = new Team(this);
     this.quests = new Quests(this);
     this.wilds = new Wilds(this);
     this.$ = id => document.getElementById(id);
@@ -202,7 +212,7 @@ export class Survival {
     this.toast(`${ITEMS[recipe.item].icon} ${ITEMS[recipe.item].name} pronta!`.replace("Suco mágico pronta", "Suco mágico pronto"));
     this.changed();
   }
-  changed() { this.checkMission(); this.renderHud(); this.renderBag(); this.persist(); }
+  changed() { this.checkMission(); this.renderHud(); this.renderBag(); this.team.render(); this.persist(); }
 
   // ---------- Missões ----------
   get maxHp() { return playerMaxHp(this.state.level); }
@@ -294,16 +304,27 @@ export class Survival {
     const i = this.wild.indexOf(monster);
     if (i >= 0) this.wild.splice(i, 1);
   }
-  /** Coloca o monstrinho escolhido andando com o jogador. */
-  summon() {
-    if (this.companion) this.removeMonster(this.companion);
+  /** Coloca o monstrinho escolhido andando com o jogador; "animate" mostra a cápsula. */
+  summon(animate = false) {
+    this.show.finish();
+    const old = this.companion;
     this.companion = null;
+    if (old && animate) this.show.recall(old, MONSTERS[old.type].color);
+    else if (old) this.removeMonster(old);
     const type = this.squad.pet?.type;
     if (!type) return;
     const p = this.player;
     this.companion = this.life.createAnimal(type, 0, p.x - 1.5, p.z + 1, 0);
     Object.assign(this.companion, { follows: true, side: -1, cooldown: 1 });
     this.life.animals.push(this.companion);
+    if (!animate) return;
+    // A cápsula cai à frente da câmera; com uma parede no caminho, cai ao lado do jogador.
+    const { yaw } = this.controller, at = (r, turn) => {
+      const spot = this.world.freeSpot(p.x - Math.sin(yaw + turn) * r, p.z - Math.cos(yaw + turn) * r);
+      return spot.setY(this.world.floorAt(spot.x, spot.z, p.y));
+    };
+    const far = at(3.1, .5), near = at(2.2, .65), clear = !this.world.wallBetween(p, far) && !this.world.wallBetween(p, near) && Math.abs(far.y - p.y) < 1.5 && this.distance(far) < 5;
+    this.show.release(this.companion, MONSTERS[type].color, clear ? near : at(.9, .65), clear ? far : at(1.3, .5));
   }
 
   shoot(color, size, from, getTarget, duration, arc, done) {
@@ -313,7 +334,7 @@ export class Survival {
     this.shots.push({ mesh, from: from.clone(), getTarget, duration, arc, done, t: 0 });
   }
   throwCapsule(monster) {
-    if (this.throwing) return;
+    if (this.throwing || this.show.busy) return;
     if (this.items.capsule < 1) return this.toast("Sem cápsulas! Fabrique na Mochila: 1 🪵 + 1 🪨");
     this.items.capsule--;
     this.throwing = true;
@@ -332,10 +353,15 @@ export class Survival {
           pet.hp = maxHp(pet) * .6;
           this.state.monsters.push(pet);
           this.gainXp(6);
-          this.state.active = this.state.monsters.length - 1;
           this.removeMonster(monster);
-          this.summon();
-          this.banner(`${data.icon} ${data.name} capturado!`, "Comande as habilidades nos botões redondos");
+          if (this.squad.bag.length > BAG_LIMIT) {
+            pet.stored = true;
+            this.banner(`${data.icon} ${data.name} capturado!`, `Sua bolsa já tem ${BAG_LIMIT} bichos: ele foi para o hospital`);
+          } else {
+            this.state.active = this.state.monsters.length - 1;
+            this.summon(true);
+            this.banner(`${data.icon} ${data.name} capturado!`, "Comande as habilidades nos botões redondos");
+          }
         } else {
           monster.down = Math.max(monster.down, 8); // ainda dá tempo de tentar de novo
           this.toast(`${data.name} escapou! Tente de novo`);
@@ -412,7 +438,7 @@ export class Survival {
   }
   /** Quem a Sombra persegue: o jogador ou o bicho dele, o que estiver mais perto. */
   prey(from) {
-    const pet = this.companion?.root.position, near = p => Math.hypot(p.x - from.x, p.z - from.z);
+    const pet = this.companion?.held ? null : this.companion?.root.position, near = p => Math.hypot(p.x - from.x, p.z - from.z);
     if (pet && !this.vehicles.driving && near(pet) < near(this.player) - .5) return { position: pet, hurt: n => this.squad.hurt(n) };
     return { position: this.player, hurt: n => this.hurtPlayer(n) };
   }
@@ -541,7 +567,7 @@ export class Survival {
   // ---------- Atualização ----------
   update(dt) {
     const s = this.state, player = this.player, time = performance.now() / 1000;
-    const paused = !this.$("inventory-panel").classList.contains("hidden") || !this.$("end-overlay").classList.contains("hidden");
+    const paused = !this.$("inventory-panel").classList.contains("hidden") || !this.$("end-overlay").classList.contains("hidden") || this.team.open;
     this.paused = paused;
     if (paused) dt = 0;
 
@@ -573,12 +599,13 @@ export class Survival {
     this.shield = Math.max(0, this.shield - dt);
     this.squad.update(dt);
     this.quests.update(dt, time);
+    this.show.update(dt);
     this.effects.update(dt, player, this.shield);
     if (dt > 0) for (const e of [...this.enemies]) this.updateEnemy(e, dt);
 
     // Companheiro ataca a Sombra mais próxima.
     const pet = this.companion;
-    if (pet && dt > 0) {
+    if (pet && !pet.held && dt > 0) {
       pet.cooldown -= dt;
       const from = pet.root.position, enemy = this.foes.filter(e => e.hp > 0 && e.root.position.distanceTo(from) < 10)
         .sort((a, b) => a.root.position.distanceTo(from) - b.root.position.distanceTo(from))[0];
@@ -609,7 +636,7 @@ export class Survival {
       this.toast(lucky ? "🐟 Você pescou um peixe!" : "O peixe escapou… tente de novo");
       this.changed();
     }
-    this.controller.busy ||= this.fishing > 0;
+    this.controller.busy ||= this.fishing > 0 || this.team.open;
 
     for (const p of this.pickups) {
       if (p.back > 0) { p.back -= dt; if (p.back <= 0) p.mesh.visible = true; continue; }
@@ -703,13 +730,11 @@ export class Survival {
     this.$("bag").addEventListener("click", e => {
       const button = e.target.closest("button");
       if (!button) return;
-      const { use, craft, monster, care, pet, quest } = button.dataset;
+      const { use, craft, team, quest } = button.dataset;
       if (quest) { this.quests.save.tracked = quest; this.changed(); }
       if (use) this.use(use);
       if (craft) this.craft(RECIPES[craft]);
-      if (care) this.squad[care](this.state.monsters[pet]);
-      if (monster && this.state.monsters[monster].down) return this.toast("Ele precisa descansar um pouco ou tomar um Suco mágico 🧃");
-      if (monster) { this.state.active = this.state.active === +monster ? -1 : +monster; this.summon(); this.changed(); }
+      if (team) this.team.show();
     });
     this.renderBag();
   }

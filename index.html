@@ -27,7 +27,7 @@
   <main id="game">
     <div id="game-canvas"></div>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.8</small></div></div>
+      <div class="brand"><span class="brand-mark">CW</span><div><strong>CONRADWORLD</strong><small>ILHA LIVRE · V.0.9</small></div></div>
       <div class="top-actions">
         <span id="save-status" class="save-status">● Salvamento ativo</span>
         <button id="menu-button" class="icon-button" aria-label="Menu">☰</button>
@@ -79,6 +79,10 @@
       <button data-skill="2" class="power"><span></span><b></b></button>
     </section>
     <div id="sleep"></div>
+    <section id="team-overlay" class="hidden" aria-label="Trocar de bicho">
+      <header><button data-act="close">‹ Voltar</button><h2>Trocar de bicho</h2></header>
+      <div id="team-body"></div>
+    </section>
     <div id="inventory-panel" class="panel hidden">
       <div class="panel-heading"><strong>Mochila</strong><button class="close-panel" data-close="inventory-panel">✕</button></div>
       <div id="bag"></div>

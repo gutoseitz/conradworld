@@ -6,7 +6,7 @@ import { MONSTERS, sizeOf, resize, girth } from "./monsters.js";
 export const TOP_LEVEL = 20;
 const DIZZY = 25;      // segundos tonto depois de perder: a hora de capturar
 const SAFE_TOWN = 62;  // perto da cidade ninguém ataca primeiro
-const FIERCE = ["draguim", "dragelo", "trovolt", "enguilux", "tubarim", "lunari"]; // atacam quem chega perto
+const FIERCE = ["draguim", "dragelo", "trovolt", "enguilux", "tubarim", "lunari", "morceguim", "abobrasa"]; // atacam quem chega perto
 const RARE = ["draguim", "dragelo", "draceu", "lunari", "trovolt"];                // um nível acima dos outros
 
 const SPREAD = [-3, -2, -1, 0, 0, 1, 1, 2, 3]; // diferença para o nível do jogador: filhotes e grandões misturados

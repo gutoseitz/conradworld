@@ -63,7 +63,8 @@ export class Team {
     const kinds = new Set(list.map(p => p.type)).size;
     this.body.innerHTML = `<h3>Na bolsa · ${bag.length} de ${BAG_LIMIT}</h3><div class="team-slots">${slots}</div>${this.details()}${rest}
       <p class="muted">Coleção: ${kinds} de ${Object.keys(MONSTERS).length} tipos</p>
-      <h3>Monstros gigantes</h3><p class="muted">${Object.entries(MONSTERS).filter(([, m]) => m.giant).map(([type, m]) => `${list.some(p => p.type === type) ? "✅" : "👑"} ${m.name}: ${m.place}, a partir do nível ${m.from}`).join("<br>")}</p>`;
+      <h3>Monstros gigantes</h3><p class="muted">${Object.entries(MONSTERS).filter(([, m]) => m.giant).map(([type, m]) => `${list.some(p => p.type === type) ? "✅" : "👑"} ${m.name}: ${m.place}, a partir do nível ${m.from}`).join("<br>")}</p>
+      <h3>Bichos da noite</h3><p class="muted">Só aparecem quando escurece: ${Object.entries(MONSTERS).filter(([, m]) => m.night && !m.giant).map(([type, m]) => `${list.some(p => p.type === type) ? "✅" : m.icon} ${m.name}`).join(", ")}</p>`;
   }
   details() {
     const { squad, state } = this.game, i = this.picked, pet = squad.list[i];

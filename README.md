@@ -17,9 +17,11 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 - Construção de casas prontas ou peça por peça, com interior, porta e escada.
 - Coleta de madeira e pedra, fabricação de itens e pesca.
 - Lutas com bichos selvagens: é preciso vencer antes de capturar. O jogador e os bichos sobem até o nível 20.
-- 6 monstros gigantes, um em cada canto da ilha, que só lutam se forem desafiados.
+- 7 monstros gigantes, que só lutam se forem desafiados. Um deles só aparece à noite.
+- 5 bichos que surgem ao escurecer e somem ao amanhecer.
+- Pesca animada no píer e nos lagos.
 - O tamanho de cada bicho acompanha o nível dele.
-- 16 monstrinhos originais, com vida, fome, nível e duas habilidades cada: dragõezinhos, bichos da água, de choque e outros.
+- 20 monstrinhos originais, com vida, fome, nível e duas habilidades cada: dragõezinhos, bichos da água, de choque e outros.
 - Bolsa com até 5 bichos e tela de troca, com animação da cápsula. Os outros ficam no hospital.
 - Jipe para dirigir.
 - Controles por teclado e mouse ou por toque.
@@ -75,6 +77,8 @@ No celular, use o joystick e os botões da tela, com o aparelho deitado.
 | `js/life.js` | Moradores e comportamento dos bichos |
 | `js/animals.js`, `js/monsters.js` | Modelos dos bichos e monstrinhos |
 | `js/giants.js` | Modelos e dados dos monstros gigantes |
+| `js/night.js` | Modelos e dados dos monstros da noite |
+| `js/fishing.js` | Animação da pesca |
 | `js/woodcutting.js`, `js/vehicles.js` | Corte de árvores e jipe |
 | `js/kit.js` | Junta as peças 3D em poucas malhas |
 

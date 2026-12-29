@@ -1,5 +1,13 @@
-CONRADWORLD PWA — PROTÓTIPO 1.1
+CONRADWORLD PWA — PROTÓTIPO 1.2
 ================================
+
+NOVIDADES DA 1.2 — BICHOS DA NOITE E PESCA
+- Quando escurece surgem bichos que não existem de dia: Morceguim, Corujito,
+  Fantasmim, Abobrasa e o Lunari. Ao amanhecer eles somem em fumaça.
+- Um gigante novo só da noite: o Lobisombra, longe da cidade, a partir do
+  nível 6.
+- A pesca ganhou animação: o boneco arremessa a linha, a boia balança, o peixe
+  fisga e salta até a mão. Levar um golpe interrompe a pesca.
 
 NOVIDADES DA 1.1 — CORREÇÃO DO JIPE
 - Só dá para entrar no jipe estando perto dele. De longe, o botão fica apagado
@@ -118,6 +126,8 @@ ARQUIVOS
 - js/survival.js  modo sobrevivência: missões, itens, dia e noite
 - js/monsters.js  monstrinhos e Sombras
 - js/giants.js    monstros gigantes
+- js/night.js     monstros da noite
+- js/fishing.js   animação da pesca
 - js/team.js      tela de troca de bichos
 - js/capsule.js   animação da cápsula
 

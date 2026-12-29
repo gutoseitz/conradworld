@@ -132,7 +132,7 @@ export class Squad {
       pet.xp -= xpNeeded(pet);
       pet.level++;
       this.heal(pet, maxHp(pet));
-      this.game.banner(`⭐ ${MONSTERS[pet.type].name} chegou ao nível ${pet.level}!`, "Mais vida e golpes mais fortes");
+      this.game.banner(`⭐ ${MONSTERS[pet.type].name} chegou ao nível ${pet.level}!`, "Ele cresceu! Mais vida e golpes mais fortes");
     }
   }
   /** Golpe recebido pelo bicho que está em campo. */

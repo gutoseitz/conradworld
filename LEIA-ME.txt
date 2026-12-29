@@ -1,5 +1,15 @@
-CONRADWORLD PWA — PROTÓTIPO 0.9
+CONRADWORLD PWA — PROTÓTIPO 1.0
 ================================
+
+NOVIDADES DA 1.0 — MONSTROS GIGANTES
+- 6 monstros enormes para desafiar e capturar. Só lutam se você desafiar:
+  Florossauro (campo, longe da cidade), Montanhão (Pouso do Bilu), Trovamute
+  (Campo dos Raios), Krakentão (Lago das Marés), Nevasco (Capela) e Vulcanor
+  (Vulcão dos Dragões).
+- Todo bicho tem tamanho conforme o nível: os fracos são filhotes e os fortes
+  são grandões. O seu também cresce quando sobe de nível.
+- Os níveis dos bichos selvagens variam mais: há fáceis e difíceis por perto.
+- Ao seu lado o gigante anda um pouco menor, e dentro de casa encolhe para caber.
 
 NOVIDADES DA 0.9 — TROCA DE BICHOS
 - Tela só para trocar de bicho: toque no retrato dele ou aperte T.
@@ -103,6 +113,7 @@ ARQUIVOS
 - js/animals.js   modelos dos bichos
 - js/survival.js  modo sobrevivência: missões, itens, dia e noite
 - js/monsters.js  monstrinhos e Sombras
+- js/giants.js    monstros gigantes
 - js/team.js      tela de troca de bichos
 - js/capsule.js   animação da cápsula
 

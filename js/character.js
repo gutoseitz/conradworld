@@ -220,6 +220,7 @@ export class Character {
     this.waveBlend = 0;
     this.swing = null;
     this.tool = "axe";
+    this.angling = null; // pose da pesca, preenchida por fishing.js
     this.setLook(options);
   }
 
@@ -396,6 +397,13 @@ export class Character {
         k.blob(.05, 0, 0, -.14, "#e8483c", { detail: 0 });
       });
       this.sword.visible = false;
+      // Vara de pescar em dois pedaços: o da ponta enverga quando o peixe puxa.
+      this.rod = joint(this.arms[0].elbow, 0, -.28, .01, k => {
+        k.round(.06, .06, .34, 0, 0, -.02, "#3a2a20", .02).cylinder(.016, .024, 1.1, 0, 0, .66, "#a86f3b", 7, { rx: Math.PI / 2 });
+        k.cylinder(.07, .07, .06, 0, -.07, .16, "#c3ccd4", 12, { rz: Math.PI / 2 }).round(.09, .02, .02, .05, -.07, .16, "#e8483c", .008);
+      });
+      this.rodEnd = joint(this.rod, 0, 0, 1.2, k => k.cylinder(.007, .016, .9, 0, 0, .45, "#d9a860", 6, { rx: Math.PI / 2 }));
+      this.rod.visible = false;
     }
   }
 
@@ -411,7 +419,8 @@ export class Character {
       const using = this.swing !== null && !sitting;
       this.axe.visible = using && this.tool === "axe";
       // O anjo anda sempre com a espada na mão.
-      this.sword.visible = this.angel ? !sitting && !this.axe.visible : using && this.tool === "sword";
+      this.rod.visible = !!this.angling && !sitting;
+      this.sword.visible = this.angel ? !sitting && !this.axe.visible && !this.rod.visible : using && this.tool === "sword";
     }
     const blink = this.time % 3.4 < .12 ? .1 : 1;
     this.eyes.scale.y = blink;
@@ -462,7 +471,7 @@ export class Character {
       elbow.rotation.set(-(.12 + w * .4 + running * 1.3 + a * .3), 0, 0);
     }
     // Parado há um tempo: mãos na cintura.
-    this.still = speed < .1 && grounded && this.swing === null && !this.waving && !this.angel ? this.still + dt : 0;
+    this.still = speed < .1 && grounded && this.swing === null && !this.waving && !this.angel && !this.angling ? this.still + dt : 0;
     this.rest = damp(this.rest, this.still > 2.5 ? 1 : 0, 7, dt);
     if (this.rest > .01) for (const { side, shoulder, elbow } of this.arms) {
       shoulder.rotation.x += .12 * this.rest;
@@ -497,8 +506,24 @@ export class Character {
       this.arms[0].elbow.rotation.x = (-1.1 * back + 1 * front) * (1 - end);
       this.torso.rotation.x += (-.12 * back + .3 * front) * (1 - end);
     }
+    if (this.angling && this.swing === null) this.poseAngling();
     if (this.habit) this.moveHabit(dt, w, a);
   }
+
+  /** Segura a vara com a direita; a esquerda gira o molinete ou mostra o peixe. */
+  poseAngling() {
+    const { raise, bend, show, reel } = this.angling, [right, left] = this.arms, mix = THREE.MathUtils.lerp;
+    right.shoulder.rotation.set(-raise, 0, .1);
+    right.elbow.rotation.set(-.12, 0, 0);
+    left.shoulder.rotation.set(mix(-.62 + Math.sin(reel) * .1, -2.5, show), 0, mix(-.42, .4, show));
+    left.elbow.rotation.set(mix(-.85 + Math.cos(reel) * .18, -.1, show), 0, 0);
+    this.rodEnd.rotation.x = bend;
+    this.torso.rotation.x += .06 - Math.max(0, raise - .7) * .1;
+    this.head.rotation.set(-show * .3, show * .25, 0);
+  }
+  /** Ponta da vara e mão esquerda, em coordenadas do mundo. */
+  rodTip() { return this.rodEnd.localToWorld(new THREE.Vector3(0, 0, .9)); }
+  leftHand() { return this.arms[1].elbow.localToWorld(new THREE.Vector3(0, -.5, 0)); }
 
   /** Balanço do tecido e mãos no buquê; a direita solta para acenar ou usar o machado. */
   moveHabit(dt, w, a) {
@@ -508,7 +533,7 @@ export class Character {
     skirt.rotation.set(w * .05, 0, sway * .035);
     cape.rotation.set(w * .12 + a * .2 + Math.sin(this.time * 1.7) * .012, 0, sway * .04);
     this.arms.forEach(({ shoulder, elbow }, i) => {
-      const free = i === 0 && (this.swing !== null || this.waving);
+      const free = i === 0 && (this.swing !== null || this.waving) || !!this.angling;
       hold[i] = THREE.MathUtils.damp(hold[i], free ? 0 : 1, 14, dt);
       shoulder.quaternion.slerp(poses[i].upper, hold[i]);
       elbow.quaternion.slerp(poses[i].lower, hold[i]);

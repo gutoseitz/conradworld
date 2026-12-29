@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Kit } from "./kit.js";
 
+const REACH = 1.5; // até que distância da lataria dá para entrar
 const SEAT = new THREE.Vector3(.42, .1, -.3);
 
 export class VehicleSystem {
@@ -77,6 +78,21 @@ export class VehicleSystem {
       this.wheels.push({ pivot, spin, front: z > 0 });
     }
     return car;
+  }
+
+  /** O jogador está ao lado do jipe, sem parede no meio? */
+  get near() {
+    const p = this.player.position, car = this.vehicle.position, r = this.vehicle.rotation.y;
+    const dx = p.x - car.x, dz = p.z - car.z;
+    const side = Math.abs(dx * Math.cos(r) - dz * Math.sin(r)) - .98, along = Math.abs(dx * Math.sin(r) + dz * Math.cos(r)) - 1.98;
+    return Math.hypot(Math.max(0, side), Math.max(0, along)) < REACH && Math.abs(p.y - car.y) < 1.6 && !this.world.wallBetween(p, car);
+  }
+  /** Onde está o jipe, visto pela câmera: "a 40 m, à esquerda". */
+  whereabouts() {
+    const p = this.player.position, car = this.vehicle.position, dx = car.x - p.x, dz = car.z - p.z;
+    const turn = Math.atan2(dx, dz) - this.controller.yaw - Math.PI; // 0: à frente; positivo: à esquerda
+    const way = ["à frente", "à esquerda", "atrás de você", "à direita"][(Math.round(turn / (Math.PI / 2)) % 4 + 4) % 4];
+    return `a ${Math.max(1, Math.round(Math.hypot(dx, dz)))} m, ${way}`;
   }
 
   toggle() {

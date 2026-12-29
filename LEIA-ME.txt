@@ -1,5 +1,11 @@
-CONRADWORLD PWA — PROTÓTIPO 0.8
+CONRADWORLD PWA — PROTÓTIPO 0.9
 ================================
+
+NOVIDADES DA 0.9 — TROCA DE BICHOS
+- Tela só para trocar de bicho: toque no retrato dele ou aperte T.
+- Na troca, um bicho volta para a cápsula e o outro sai de dentro dela.
+- A bolsa leva até 5 bichos. Os outros ficam no hospital com a Aurora, e é lá
+  que você escolhe quem levar.
 
 NOVIDADES DA 0.8 — LUTAS E NÍVEIS
 - Bichos selvagens lutam. Toque em Desafiar, vença e, com ele tonto, jogue a
@@ -67,6 +73,7 @@ CONTROLES
 - Espaço: pular / frear o jipe           - E: entrar e sair do jipe
 - F: ação do botão laranja (cortar, quebrar, atacar, capturar, pescar)
 - Q: comer                               - 1, 2 e 3: habilidades e poder
+- T: trocar de bicho
 - Arrastar na tela (mouse ou dedo): olhar em volta
 - Celular: joystick à esquerda (até a borda para correr) e botões à direita
 - Construir: escolha a peça e clique ou toque no chão
@@ -96,4 +103,6 @@ ARQUIVOS
 - js/animals.js   modelos dos bichos
 - js/survival.js  modo sobrevivência: missões, itens, dia e noite
 - js/monsters.js  monstrinhos e Sombras
+- js/team.js      tela de troca de bichos
+- js/capsule.js   animação da cápsula
 

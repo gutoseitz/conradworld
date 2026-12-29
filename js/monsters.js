@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Kit } from "./kit.js";
 import { SPECIES } from "./animals.js";
 import { GIANTS, GIANT_MODELS } from "./giants.js";
+import { NIGHT, NIGHT_MODELS } from "./night.js";
 
 const glow = { layer: "glow" };
 
@@ -228,9 +229,10 @@ export const MONSTERS = {
     { icon: "⚡", name: "Corrente elétrica", kind: "chain", dmg: 4, targets: 5, cd: 9 }, { icon: "💡", name: "Clarão", kind: "area", dmg: 0, r: 9, stun: 4, cd: 17 }] },
   trovolt: { name: "Trovolt", icon: "🐂", element: "electric", chance: .4, power: 3, hp: 54, sound: ["Muuu-BRUM!"], color: "#ffe04f", zone: "storm", skills: [
     { icon: "🌩️", name: "Trovão", kind: "strike", dmg: 9, r: 3, stun: 1, cd: 12 }, { icon: "🐂", name: "Investida", kind: "bolt", dmg: 6, push: 6, cd: 8 }] },
+  ...NIGHT,
   ...GIANTS
 };
-Object.assign(MODELS, GIANT_MODELS);
+Object.assign(MODELS, NIGHT_MODELS, GIANT_MODELS);
 for (const [type, data] of Object.entries(MONSTERS)) {
   SPECIES[type] = { name: data.name, sound: data.sound, speed: 1.3, radius: data.giant ? .5 : .32, height: data.giant ? 1.5 : data.element === "wind" ? 1.45 : 1.2, swims: data.swims, hop: .16, monster: true, make: () => creature(MODELS[type]) };
 }

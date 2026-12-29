@@ -9,11 +9,13 @@ import { Effects } from "./skills.js";
 import { Squad, BAG_LIMIT, newPet, bonus, maxHp } from "./squad.js";
 import { CapsuleShow } from "./capsule.js";
 import { Team } from "./team.js";
+import { Fishing } from "./fishing.js";
 import { Wilds, TOP_LEVEL, playerMaxHp, playerBonus, playerXp } from "./wild.js";
 
 const DAY_SECONDS = 330, NIGHT_AT = .7, FIRE_RADIUS = 6.5;
 const LIGHTHOUSE = new THREE.Vector3(52, 0, -52);
 const MAX_WILD = 28, KING_HP = 100; // sem contar os gigantes
+const MAX_NIGHT = 9; // bichos da noite soltos ao mesmo tempo
 const GIANT_BACK = 100, POCKET = 1; // segundos até outro gigante aparecer; maior tamanho do companheiro dentro de casa
 
 const RECIPES = [
@@ -78,7 +80,8 @@ export class Survival {
     this.wildClock = 0;
     this.giantClock = 0;
     this.hudClock = 0;
-    this.fishing = 0;
+    this.nightClock = 0;
+    this.howled = false; // o gigante da noite já apareceu nesta noite
     this.hurt = 0;
     this.safe = 0;
     this.darkness = 0;
@@ -87,6 +90,7 @@ export class Survival {
     this.shield = 0;
     this.effects = new Effects(this.scene);
     this.show = new CapsuleShow(this);
+    this.fishing = new Fishing(this);
     this.squad = new Squad(this);
     this.team = new Team(this);
     this.quests = new Quests(this);
@@ -275,20 +279,20 @@ export class Survival {
   nearestCrystal() { return this.nearest(this.crystalMeshes.filter(c => !this.state.crystals.includes(c.id)), c => c.mesh.position)?.mesh.position; }
 
   // ---------- Monstrinhos ----------
-  missingGiants() { return Object.keys(MONSTERS).filter(t => MONSTERS[t].giant && !this.wild.some(m => m.type === t)); }
+  missingGiants() { return Object.keys(MONSTERS).filter(t => MONSTERS[t].giant && !MONSTERS[t].night && !this.wild.some(m => m.type === t)); }
   /** Solta um bicho; sem "chosen", sorteia um dos comuns. */
   spawnWild(chosen) {
-    const night = this.enabled && this.isNight();
     // Escolhe entre as espécies com menos bichos soltos, para sempre haver variedade.
     const count = type => this.wild.filter(m => m.type === type).length;
-    const types = Object.keys(MONSTERS).filter(t => !MONSTERS[t].giant && (night || !MONSTERS[t].night)), fewest = Math.min(...types.map(count));
+    const types = Object.keys(MONSTERS).filter(t => !MONSTERS[t].giant && !MONSTERS[t].night), fewest = Math.min(...types.map(count));
     const rare = types.filter(t => count(t) === fewest);
-    const type = chosen ?? (night && Math.random() < .3 ? "lunari" : rare[Math.floor(Math.random() * rare.length)]);
-    const { zone, swims, giant } = MONSTERS[type];
+    const type = chosen ?? rare[Math.floor(Math.random() * rare.length)];
+    const { zone, swims, giant, night } = MONSTERS[type];
     for (let tries = 0; tries < 20; tries++) {
       const a = Math.random() * Math.PI * 2;
       let x = 0, z = 0, r = 14 + Math.random() * 140;
-      if (swims) ({ x, z, r } = LAKES[!giant && Math.random() < .3 ? 0 : 1]);
+      if (night) { ({ x, z } = this.player); r = giant ? 38 + Math.random() * 60 : 20 + Math.random() * 32; } // surge por perto
+      else if (swims) ({ x, z, r } = LAKES[!giant && Math.random() < .3 ? 0 : 1]);
       else if (zone && (giant || Math.random() < .7)) { ({ x, z } = ZONES[zone]); r = ZONES[zone].r * (.4 + Math.random() * .6); }
       x += Math.cos(a) * (swims ? r - 3 : r);
       z += Math.sin(a) * (swims ? r - 3 : r);
@@ -298,9 +302,31 @@ export class Survival {
       this.wilds.prepare(monster);
       this.life.animals.push(monster);
       this.wild.push(monster);
-      return;
+      return monster;
     }
   }
+  /** Ao escurecer surgem os bichos da noite; ao amanhecer eles somem em fumaça. */
+  updateNight(dt) {
+    const out = this.wild.filter(m => MONSTERS[m.type].night);
+    if (!this.enabled || !this.isNight()) {
+      this.howled = false;
+      for (const m of out) if (!m.angry && !m.down && !m.held) { this.smoke(m); this.removeMonster(m); }
+      return;
+    }
+    this.nightClock += dt;
+    if (this.nightClock < 1.6 || this.kingFight() || this.building.room) return;
+    this.nightClock = 0;
+    const kinds = Object.keys(MONSTERS).filter(t => MONSTERS[t].night), giant = kinds.find(t => MONSTERS[t].giant);
+    let born;
+    if (!this.howled) { born = this.spawnWild(giant); this.howled = !!born; }
+    if (!born && out.length < MAX_NIGHT) {
+      const small = kinds.filter(t => t !== giant), count = t => out.filter(m => m.type === t).length, fewest = Math.min(...small.map(count));
+      const rare = small.filter(t => count(t) === fewest);
+      born = this.spawnWild(rare[Math.floor(Math.random() * rare.length)]);
+    }
+    if (born) this.smoke(born);
+  }
+  smoke(m) { if (this.distance(m.root.position) < 60) this.effects.burst(m.root.position, "#8a6fd0", 10, 1.6 * m.size); }
   removeMonster(monster) {
     this.wilds?.dropHalo(monster);
     this.scene.remove(monster.root);
@@ -443,6 +469,7 @@ export class Survival {
     this.safe = 1.1;
     this.state.hp -= amount;
     this.hurt = 1;
+    this.fishing.stop(); // levou um golpe: solta a vara
     if (this.state.hp <= 0) this.faint();
   }
   /** Cura o jogador e o bicho que está com ele. */
@@ -542,7 +569,7 @@ export class Survival {
   /** O que o botão laranja faz agora; null deixa para o corte de árvores. */
   action(tree) {
     if (this.vehicles.driving) return null;
-    if (this.fishing > 0) return { icon: "🎣", label: "Pescando…", run() {} };
+    if (this.fishing.busy) return { icon: "🎣", label: "Pescando…", run() {} };
     const enemy = this.nearest(this.foes.filter(e => e.hp > 0 && this.distance(e.root.position) < 4 + girth(e) && !this.world.wallBetween(this.player, e.root.position)));
     if (enemy && this.distance(enemy.root.position) < (enemy.king ? 3.6 : 2.3 + girth(enemy))) return { icon: "⚔️", label: "Atacar", target: enemy };
     if (this.enabled && this.state.crystals.length === 5 && !this.state.lit && this.distance(LIGHTHOUSE) < 5.5) return { icon: "💡", label: "Acender farol", run: () => this.lightUp() };
@@ -554,7 +581,7 @@ export class Survival {
     if (battle && battle.icon !== "⚔️") return battle; // a cápsula vem antes da árvore
     if (tree) return null;
     if (battle) return battle;
-    if (Math.abs(this.player.x) < 3 && this.player.z > PIER + 16 || this.world.lakeDistance(this.player.x, this.player.z) < 3) return { icon: "🎣", label: "Pescar", run: () => { this.fishing = 3; } };
+    if (this.fishing.spot()) return { icon: "🎣", label: "Pescar", run: () => this.fishing.start() };
     return null;
   }
   sleep() {
@@ -596,7 +623,7 @@ export class Survival {
       }
       const night = this.isNight();
       if (night && !this.wasNight) this.kingFight() ? this.banner("👑 O Rei das Sombras acordou!", "Ataque, desvie e coma para recuperar a vida")
-        : this.banner("🌙 A noite chegou", "As Sombras estão vindo. Fique perto do fogo!");
+        : this.banner("🌙 A noite chegou", "As Sombras estão vindo, e os bichos da noite acordaram!");
       this.wasNight = night;
 
       s.hunger = Math.max(0, s.hunger - dt * 100 / 420);
@@ -644,18 +671,14 @@ export class Survival {
     });
 
     this.wildClock += dt;
-    if (this.wildClock > 14 && this.wild.filter(m => !MONSTERS[m.type].giant).length < MAX_WILD) { this.wildClock = 0; this.spawnWild(); }
+    if (this.wildClock > 14 && this.wild.filter(m => !MONSTERS[m.type].giant && !MONSTERS[m.type].night).length < MAX_WILD) { this.wildClock = 0; this.spawnWild(); }
     const [missing] = this.missingGiants();
     this.giantClock = missing ? this.giantClock + dt : 0;
     if (this.giantClock > GIANT_BACK) { this.giantClock = 0; this.spawnWild(missing); }
 
-    if (this.fishing > 0 && dt > 0 && (this.fishing -= dt) <= 0) {
-      const lucky = Math.random() < .75;
-      if (lucky) this.items.fish++;
-      this.toast(lucky ? "🐟 Você pescou um peixe!" : "O peixe escapou… tente de novo");
-      this.changed();
-    }
-    this.controller.busy ||= this.fishing > 0 || this.team.open;
+    if (dt > 0) this.updateNight(dt);
+    this.fishing.update(dt);
+    this.controller.busy ||= this.fishing.busy || this.team.open;
 
     for (const p of this.pickups) {
       if (p.back > 0) { p.back -= dt; if (p.back <= 0) p.mesh.visible = true; continue; }

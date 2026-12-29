@@ -258,6 +258,7 @@ window.addEventListener("keyup", e => { if (e.code === "KeyF") woodcutting.held 
 document.addEventListener("click", () => document.activeElement?.blur());
 window.addEventListener("keydown", e => { if (e.code === "KeyE" && playing && !survival.team.open && !e.repeat) $("#vehicle-button").click(); });
 $("#vehicle-button").addEventListener("click", () => {
+  if (!vehicles.driving && !vehicles.near) return toast(`🚙 Chegue perto do jipe para entrar. Ele está ${vehicles.whereabouts()}`);
   const driving = vehicles.toggle();
   $("#vehicle-button").classList.toggle("active", driving);
   toast(driving ? "Você entrou no jipe! Dirija com WASD ou o joystick." : "Você saiu do jipe.");
@@ -333,6 +334,7 @@ function animate(now) {
     woodcutting.update(dt, !vehicles.driving);
     building.update(dt, vehicles.driving);
     survival.update(dt);
+    $("#vehicle-button").classList.toggle("far", !vehicles.driving && !vehicles.near);
     const near = woodcutting.target?.hit ? null : woodcutting.target;
     action = survival.action(near);
     woodcutting.forced = action?.target ?? null;

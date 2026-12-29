@@ -1,5 +1,9 @@
-CONRADWORLD PWA — PROTÓTIPO 1.0
+CONRADWORLD PWA — PROTÓTIPO 1.1
 ================================
+
+NOVIDADES DA 1.1 — CORREÇÃO DO JIPE
+- Só dá para entrar no jipe estando perto dele. De longe, o botão fica apagado
+  e, ao tocar, o jogo diz a distância e a direção do jipe.
 
 NOVIDADES DA 1.0 — MONSTROS GIGANTES
 - 6 monstros enormes para desafiar e capturar. Só lutam se você desafiar:
@@ -80,7 +84,7 @@ COMO TESTAR NO COMPUTADOR
 
 CONTROLES
 - W/A/S/D ou setas: andar e dirigir      - Shift: correr
-- Espaço: pular / frear o jipe           - E: entrar e sair do jipe
+- Espaço: pular / frear o jipe           - E: entrar (perto) e sair do jipe
 - F: ação do botão laranja (cortar, quebrar, atacar, capturar, pescar)
 - Q: comer                               - 1, 2 e 3: habilidades e poder
 - T: trocar de bicho

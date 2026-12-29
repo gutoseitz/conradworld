@@ -1,4 +1,4 @@
-const CACHE_NAME = "conradworld-shell-v13";
+const CACHE_NAME = "conradworld-shell-v14";
 const APP_SHELL = [
   "./",
   "./index.html",

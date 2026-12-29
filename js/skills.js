@@ -1,5 +1,6 @@
 // Habilidades dos monstrinhos, poder de cada personagem e os efeitos visuais.
 import * as THREE from "three";
+import { girth } from "./monsters.js";
 
 /** Poder do comandante. Funciona mesmo sem nenhum bicho por perto. */
 export const POWERS = {
@@ -98,9 +99,9 @@ export function cast(game, skill, source, color, bonus = 1) {
   const facing = game.controller.avatar.rotation.y;
   const ahead = new THREE.Vector3(game.player.x + Math.sin(facing) * 5, 0, game.player.z + Math.cos(facing) * 5);
   ahead.y = game.world.groundAt(ahead.x, ahead.z);
-  const chest = e => e.root.position.clone().setY(e.root.position.y + (e.king ? 1.8 : .7));
+  const chest = e => e.root.position.clone().setY(e.root.position.y + (e.king ? 1.8 : .7 * (e.size ?? 1)));
   const hit = e => game.damage(e, (skill.dmg ?? 0) * bonus, { push: skill.push, stun: skill.stun, from: source });
-  const around = (center, r) => foes.filter(e => Math.hypot(e.root.position.x - center.x, e.root.position.z - center.z) < r + (e.king ? 1 : 0));
+  const around = (center, r) => foes.filter(e => Math.hypot(e.root.position.x - center.x, e.root.position.z - center.z) < r + (e.king ? 1 : girth(e)));
 
   if (skill.heal) game.healTeam(skill.heal * bonus);
   if (skill.kind === "bolt") {
@@ -122,7 +123,7 @@ export function cast(game, skill, source, color, bonus = 1) {
     effects.breath(from, at.clone().setY(at.y + .6), tint);
     foes.filter(e => {
       const p = e.root.position, turn = Math.atan2(p.x - source.x, p.z - source.z) - aim;
-      return p.distanceTo(source) < skill.r + 1 && Math.cos(turn) > .75;
+      return p.distanceTo(source) < skill.r + 1 + girth(e) && Math.cos(turn) > .75;
     }).forEach(hit);
   } else if (skill.kind === "area") {
     effects.ring(source, tint, skill.r);

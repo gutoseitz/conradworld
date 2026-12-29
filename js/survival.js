@@ -1,7 +1,7 @@
 // Modo sobrevivência: dia e noite, vida, fome, missões, itens, monstrinhos e Sombras.
 import * as THREE from "three";
 import { Kit } from "./kit.js";
-import { MONSTERS, makeShadow } from "./monsters.js";
+import { MONSTERS, makeShadow, petSizeOf, resize, girth } from "./monsters.js";
 import { LOTS, PIER, LAKES, ZONES } from "./world.js";
 import { ITEMS } from "./items.js";
 import { Quests } from "./quests.js";
@@ -13,7 +13,8 @@ import { Wilds, TOP_LEVEL, playerMaxHp, playerBonus, playerXp } from "./wild.js"
 
 const DAY_SECONDS = 330, NIGHT_AT = .7, FIRE_RADIUS = 6.5;
 const LIGHTHOUSE = new THREE.Vector3(52, 0, -52);
-const MAX_WILD = 26, KING_HP = 100;
+const MAX_WILD = 28, KING_HP = 100; // sem contar os gigantes
+const GIANT_BACK = 100, POCKET = 1; // segundos até outro gigante aparecer; maior tamanho do companheiro dentro de casa
 
 const RECIPES = [
   { item: "sword", amount: 1, once: true, cost: { wood: 5, stone: 4 }, info: "Dobro de dano" },
@@ -75,6 +76,7 @@ export class Survival {
     this.pickups = [];
     this.spawnClock = 0;
     this.wildClock = 0;
+    this.giantClock = 0;
     this.hudClock = 0;
     this.fishing = 0;
     this.hurt = 0;
@@ -104,6 +106,7 @@ export class Survival {
 
     this.createPickups();
     for (let i = 0; i < MAX_WILD - 2; i++) this.spawnWild();
+    for (const type of this.missingGiants()) this.spawnWild(type);
     this.summon();
     this.bindPanels();
   }
@@ -272,22 +275,24 @@ export class Survival {
   nearestCrystal() { return this.nearest(this.crystalMeshes.filter(c => !this.state.crystals.includes(c.id)), c => c.mesh.position)?.mesh.position; }
 
   // ---------- Monstrinhos ----------
-  spawnWild() {
+  missingGiants() { return Object.keys(MONSTERS).filter(t => MONSTERS[t].giant && !this.wild.some(m => m.type === t)); }
+  /** Solta um bicho; sem "chosen", sorteia um dos comuns. */
+  spawnWild(chosen) {
     const night = this.enabled && this.isNight();
     // Escolhe entre as espécies com menos bichos soltos, para sempre haver variedade.
     const count = type => this.wild.filter(m => m.type === type).length;
-    const types = Object.keys(MONSTERS).filter(t => night || !MONSTERS[t].night), fewest = Math.min(...types.map(count));
+    const types = Object.keys(MONSTERS).filter(t => !MONSTERS[t].giant && (night || !MONSTERS[t].night)), fewest = Math.min(...types.map(count));
     const rare = types.filter(t => count(t) === fewest);
-    const type = night && Math.random() < .3 ? "lunari" : rare[Math.floor(Math.random() * rare.length)];
-    const { zone, swims } = MONSTERS[type];
+    const type = chosen ?? (night && Math.random() < .3 ? "lunari" : rare[Math.floor(Math.random() * rare.length)]);
+    const { zone, swims, giant } = MONSTERS[type];
     for (let tries = 0; tries < 20; tries++) {
       const a = Math.random() * Math.PI * 2;
       let x = 0, z = 0, r = 14 + Math.random() * 140;
-      if (swims) ({ x, z, r } = LAKES[Math.random() < .3 ? 0 : 1]);
-      else if (zone && Math.random() < .7) { ({ x, z } = ZONES[zone]); r = ZONES[zone].r * (.4 + Math.random() * .6); }
+      if (swims) ({ x, z, r } = LAKES[!giant && Math.random() < .3 ? 0 : 1]);
+      else if (zone && (giant || Math.random() < .7)) { ({ x, z } = ZONES[zone]); r = ZONES[zone].r * (.4 + Math.random() * .6); }
       x += Math.cos(a) * (swims ? r - 3 : r);
       z += Math.sin(a) * (swims ? r - 3 : r);
-      if (this.world.roomAt({ x, z }) || this.distance({ x, z }) < 14 || !swims && this.world.shoreDistance(x, z) < 4) continue;
+      if (this.world.roomAt({ x, z }) || this.distance({ x, z }) < 14 || !swims && this.world.shoreDistance(x, z) < (giant ? 8 : 4) || giant && Math.hypot(x, z) < 75) continue; // gigante não entra na cidade
       const monster = this.life.createAnimal(type, 0, x, z, 7);
       monster.home.copy(monster.root.position);
       this.wilds.prepare(monster);
@@ -316,6 +321,7 @@ export class Survival {
     const p = this.player;
     this.companion = this.life.createAnimal(type, 0, p.x - 1.5, p.z + 1, 0);
     Object.assign(this.companion, { follows: true, side: -1, cooldown: 1 });
+    resize(this.companion, this.companionSize());
     this.life.animals.push(this.companion);
     if (!animate) return;
     // A cápsula cai à frente da câmera; com uma parede no caminho, cai ao lado do jogador.
@@ -325,6 +331,12 @@ export class Survival {
     };
     const far = at(3.1, .5), near = at(2.2, .65), clear = !this.world.wallBetween(p, far) && !this.world.wallBetween(p, near) && Math.abs(far.y - p.y) < 1.5 && this.distance(far) < 5;
     this.show.release(this.companion, MONSTERS[type].color, clear ? near : at(.9, .65), clear ? far : at(1.3, .5));
+  }
+
+  /** O companheiro cresce com o nível; dentro de casa, encolhe para caber. */
+  companionSize() {
+    const { type, level } = this.squad.pet, size = petSizeOf(type, level);
+    return this.building.indoor ? Math.min(size, POCKET) : size;
   }
 
   shoot(color, size, from, getTarget, duration, arc, done) {
@@ -340,13 +352,13 @@ export class Survival {
     this.throwing = true;
     this.controller.avatar.rotation.y = Math.atan2(monster.root.position.x - this.player.x, monster.root.position.z - this.player.z);
     const from = this.player.clone().setY(this.player.y + 1.4);
-    this.shoot("#8f6cff", .17, from, () => monster.root.position.clone().setY(monster.root.position.y + .5), .55, 1.3, () => {
+    this.shoot("#8f6cff", .17, from, () => monster.root.position.clone().setY(monster.root.position.y + .5 * monster.size), .55, 1.3, () => {
       monster.held = true; // fica preso enquanto a cápsula balança
       monster.root.scale.setScalar(.35);
       setTimeout(() => {
         this.throwing = false;
         monster.held = false;
-        monster.root.scale.setScalar(1);
+        monster.root.scale.setScalar(monster.size);
         const data = MONSTERS[monster.type];
         if (Math.random() < Math.min(.95, data.chance + .3)) { // vencido na luta, resiste menos
           const pet = newPet(monster.type, monster.level);
@@ -394,7 +406,9 @@ export class Survival {
   }
   damage(enemy, amount, { push = .9, stun = 0, from = this.player } = {}) {
     if (enemy.hp <= 0) return;
-    enemy.stun = Math.max(enemy.stun, enemy.king ? stun * .35 : stun);
+    const heavy = enemy.wild && MONSTERS[enemy.type].giant; // gigante quase não sai do lugar
+    if (heavy) push *= .3;
+    enemy.stun = Math.max(enemy.stun, enemy.king || heavy ? stun * .35 : stun);
     enemy.hp -= amount;
     enemy.hitTime = .25;
     if (!enemy.king) { // empurrão
@@ -529,8 +543,8 @@ export class Survival {
   action(tree) {
     if (this.vehicles.driving) return null;
     if (this.fishing > 0) return { icon: "🎣", label: "Pescando…", run() {} };
-    const enemy = this.nearest(this.foes.filter(e => e.hp > 0 && this.distance(e.root.position) < 4 && !this.world.wallBetween(this.player, e.root.position)));
-    if (enemy && this.distance(enemy.root.position) < (enemy.king ? 3.6 : 2.3)) return { icon: "⚔️", label: "Atacar", target: enemy };
+    const enemy = this.nearest(this.foes.filter(e => e.hp > 0 && this.distance(e.root.position) < 4 + girth(e) && !this.world.wallBetween(this.player, e.root.position)));
+    if (enemy && this.distance(enemy.root.position) < (enemy.king ? 3.6 : 2.3 + girth(enemy))) return { icon: "⚔️", label: "Atacar", target: enemy };
     if (this.enabled && this.state.crystals.length === 5 && !this.state.lit && this.distance(LIGHTHOUSE) < 5.5) return { icon: "💡", label: "Acender farol", run: () => this.lightUp() };
     const talk = this.quests.action();
     if (talk) return talk;
@@ -606,13 +620,15 @@ export class Survival {
     // Companheiro ataca a Sombra mais próxima.
     const pet = this.companion;
     if (pet && !pet.held && dt > 0) {
+      const size = this.companionSize();
+      if (Math.abs(size - pet.size) > .005) resize(pet, THREE.MathUtils.damp(pet.size, size, 6, dt));
       pet.cooldown -= dt;
       const from = pet.root.position, enemy = this.foes.filter(e => e.hp > 0 && e.root.position.distanceTo(from) < 10)
         .sort((a, b) => a.root.position.distanceTo(from) - b.root.position.distanceTo(from))[0];
       if (enemy && pet.cooldown <= 0) {
         const data = MONSTERS[pet.type], strength = bonus(this.squad.pet);
         pet.cooldown = this.squad.pet.food < 20 ? 4 : 2.4; // com fome ataca mais devagar
-        this.shoot(data.color, .16, from.clone().setY(from.y + .7), () => enemy.root.position.clone().setY(enemy.root.position.y + (enemy.king ? 1.8 : .7)), .35, .3, () => this.damage(enemy, data.power * strength));
+        this.shoot(data.color, .16, from.clone().setY(from.y + .7 * pet.size), () => enemy.root.position.clone().setY(enemy.root.position.y + (enemy.king ? 1.8 : .7 * (enemy.size ?? 1))), .35, .3, () => this.damage(enemy, data.power * strength));
       }
     }
     this.shots = this.shots.filter(shot => {
@@ -628,7 +644,10 @@ export class Survival {
     });
 
     this.wildClock += dt;
-    if (this.wildClock > 14 && this.wild.length < MAX_WILD) { this.wildClock = 0; this.spawnWild(); }
+    if (this.wildClock > 14 && this.wild.filter(m => !MONSTERS[m.type].giant).length < MAX_WILD) { this.wildClock = 0; this.spawnWild(); }
+    const [missing] = this.missingGiants();
+    this.giantClock = missing ? this.giantClock + dt : 0;
+    if (this.giantClock > GIANT_BACK) { this.giantClock = 0; this.spawnWild(missing); }
 
     if (this.fishing > 0 && dt > 0 && (this.fishing -= dt) <= 0) {
       const lucky = Math.random() < .75;
@@ -665,6 +684,10 @@ export class Survival {
     const zone = this.building.room ?? Object.values(ZONES).find(z => Math.hypot(z.x - this.player.x, z.z - this.player.z) < z.r);
     if (zone && zone !== this.zone && !this.quests.person) this.toast(`📍 ${zone.name}`);
     this.zone = zone;
+    const giant = !this.building.room && this.wild.find(m => MONSTERS[m.type].giant && !m.met && !m.held && this.distance(m.root.position) < 26);
+    if (!giant) return;
+    giant.met = true;
+    this.banner(`👑 ${giant.name} · Nv ${giant.level}`, this.wilds.tooStrong(giant) ? `Um gigante! Para capturar, chegue ao nível ${giant.level - 1}` : "Um gigante! Prepare seu time antes de desafiar");
   }
 
   updateLight(dt, time) {

@@ -52,7 +52,7 @@ export class CapsuleShow {
     if (this.leaving) this.game.removeMonster(this.leaving.animal);
     if (this.coming) {
       this.coming.animal.held = false;
-      this.coming.animal.root.scale.setScalar(1);
+      this.coming.animal.root.scale.setScalar(this.coming.animal.size);
     }
     this.leaving = this.coming = null;
     this.capsule.root.visible = false;
@@ -66,7 +66,7 @@ export class CapsuleShow {
   updateLeaving(dt) {
     const s = this.leaving, k = clamp((s.t += dt) / RECALL, 0, 1), { root } = s.animal;
     root.position.lerpVectors(s.from, this.hand(), k * k);
-    root.scale.setScalar(Math.max(TINY, 1 - smoothstep(k, 0, 1)));
+    root.scale.setScalar(Math.max(TINY, s.animal.size * (1 - smoothstep(k, 0, 1))));
     root.rotation.y += dt * 14;
     if (k < 1) return;
     this.leaving = null;
@@ -110,8 +110,8 @@ export class CapsuleShow {
       effects.burst(s.spot, "#fff6c4", 14, 2);
       // Luz em volta do bicho, que some conforme ele aparece.
       effects.add(BALL, s.color, OUT + .1, (mesh, t) => {
-        mesh.position.copy(s.animal.root.position).y += .5;
-        mesh.scale.setScalar(.2 + Math.sin(Math.min(1, t * 1.3) * Math.PI) * .75);
+        mesh.position.copy(s.animal.root.position).y += .5 * s.animal.size;
+        mesh.scale.setScalar(.2 + Math.sin(Math.min(1, t * 1.3) * Math.PI) * .75 * s.animal.size);
         mesh.material.opacity = .75 * (1 - t);
       });
     }
@@ -119,7 +119,7 @@ export class CapsuleShow {
       const k = clamp((s.t - out) / OUT, 0, 1), p = s.animal.root.position;
       p.lerpVectors(s.spot, s.exit, smoothstep(k, 0, 1)).y += Math.sin(k * Math.PI) * .9 + R * (1 - k);
       s.animal.root.rotation.y = yaw;
-      s.animal.root.scale.setScalar(Math.max(TINY, overshoot(Math.min(1, k * 1.25))));
+      s.animal.root.scale.setScalar(Math.max(TINY, s.animal.size * overshoot(Math.min(1, k * 1.25))));
       if (k === 1) {
         s.animal.held = false;
         s.animal.joy = .9; // pulinhos de alegria

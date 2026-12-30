@@ -131,7 +131,7 @@ const survival = new Survival({
   scene, world, controller, vehicles, building, life, woodcutting, saveData, toast, addWood, persist,
   lights: { sun, sky: skyLight }, getWood: () => wood, playing: () => playing
 });
-woodcutting.hasSword = () => survival.items.sword > 0;
+woodcutting.hasSword = () => !!survival.gear.worn.weapon;
 if (survival.state.stats.wood || survival.state.day > 1) $("#play-button").textContent = `CONTINUAR SOBREVIVÊNCIA · DIA ${survival.state.day}`;
 function play(survive) {
   $("#start-overlay").classList.add("hidden");
@@ -173,6 +173,7 @@ function closeChooser(confirmed) {
   if (picked !== saveData.character) {
     saveData.character = picked;
     character.setLook(CHARACTERS[picked].look);
+    survival.gear.total(); // veste de novo no corpo novo
   }
   persist();
   done?.();
@@ -197,7 +198,7 @@ function openBag() {
   $("#inventory-panel").scrollTop = 0;
 }
 $("#inventory-button").addEventListener("click", () => openBag());
-$("#pet-button").addEventListener("click", () => survival.team.show());
+$("#gear-button").addEventListener("click", () => { if (playing) survival.gear.show(); });
 $("#menu-button").addEventListener("click", () => showPanel("menu-panel"));
 document.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => {
   $("#" + btn.dataset.close).classList.add("hidden");
@@ -252,11 +253,11 @@ function pressAction() {
 }
 chopButton.addEventListener("pointerdown", e => { e.preventDefault(); pressAction(); });
 for (const type of ["pointerup", "pointercancel", "blur"]) window.addEventListener(type, () => woodcutting.held = false);
-window.addEventListener("keydown", e => { if (e.code === "KeyF" && playing && !survival.team.open && !e.repeat) pressAction(); });
+window.addEventListener("keydown", e => { if (e.code === "KeyF" && playing && !survival.screenOpen && !e.repeat) pressAction(); });
 window.addEventListener("keyup", e => { if (e.code === "KeyF") woodcutting.held = false; });
 // Tira o foco dos botões para o Espaço pular em vez de clicar de novo.
 document.addEventListener("click", () => document.activeElement?.blur());
-window.addEventListener("keydown", e => { if (e.code === "KeyE" && playing && !survival.team.open && !e.repeat) $("#vehicle-button").click(); });
+window.addEventListener("keydown", e => { if (e.code === "KeyE" && playing && !survival.screenOpen && !e.repeat) $("#vehicle-button").click(); });
 $("#vehicle-button").addEventListener("click", () => {
   if (!vehicles.driving && !vehicles.near) return toast(`🚙 Chegue perto do jipe para entrar. Ele está ${vehicles.whereabouts()}`);
   const driving = vehicles.toggle();
@@ -352,7 +353,8 @@ function animate(now) {
   world.update(dt, camera);
   saveClock += dt;
   if (saveClock > 5) { persist(); saveClock = 0; }
-  renderer.render(scene, camera);
+  if (playing && survival.gear.open) survival.gear.draw(dt, viewWidth, viewHeight, renderer);
+  else renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
 

@@ -433,8 +433,8 @@ export class World {
 
   createCity() {
     const shops = [["PADARIA", "#e8503f"], ["MERCADO", "#2a9d6f"], ["CAFÉ", "#8a5a3c"], ["LIVROS", "#3668c9"],
-      ["PIZZARIA", "#d94a38"], ["BRINQUEDOS", "#a34fc4"], ["SORVETE", "#e66a9a"], ["FLORES", "#3c9c58"],
-      ["CINEMA", "#28344f"], ["GAMES", "#5a48c9"], ["FARMÁCIA", "#2b8fc0"], ["MÚSICA", "#e08a2c"]];
+      ["PIZZARIA", "#d94a38"], ["BANCO", "#1f4e8c"], ["SORVETE", "#e66a9a"], ["FLORES", "#3c9c58"],
+      ["CINEMA", "#28344f"], ["GAMES", "#5a48c9"], ["FARMÁCIA", "#2b8fc0"], ["BRINQUEDOS", "#a34fc4"]];
     const walls = ["#f2b880", "#8ec6d8", "#f4e3b8", "#a9d3a4", "#ef9f93", "#c9b6e4", "#f7cf7f", "#9fb7e8"];
     const floors = [4, 3, 5, 2, 2, 3, 2, 4, 3, 2, 4, 3];
     let i = 0;

@@ -9,8 +9,12 @@ import { Effects } from "./skills.js";
 import { Squad, BAG_LIMIT, newPet, bonus, maxHp } from "./squad.js";
 import { CapsuleShow } from "./capsule.js";
 import { Team } from "./team.js";
+import { Gear, SLOTS } from "./gear.js";
+import { Shortcuts } from "./shortcuts.js";
+import { Bag, BAG_SPACES } from "./bag.js";
+import { Store } from "./store.js";
 import { Fishing } from "./fishing.js";
-import { Wilds, TOP_LEVEL, playerMaxHp, playerBonus, playerXp } from "./wild.js";
+import { Wilds, TOP_LEVEL, playerMaxHp, playerMaxMp, playerBonus, playerXp } from "./wild.js";
 
 const DAY_SECONDS = 330, NIGHT_AT = .7, FIRE_RADIUS = 6.5;
 const LIGHTHOUSE = new THREE.Vector3(52, 0, -52);
@@ -29,13 +33,13 @@ const costText = cost => Object.entries(cost).map(([k, n]) => `${n} ${k === "woo
 const MISSIONS = [
   { text: "Corte árvores e junte madeira", hint: "Segure 🪓 perto de uma árvore", progress: s => [s.stats.wood, 8] },
   { text: "Quebre pedras cinzas", hint: "Há várias no campo, fora da cidade", progress: s => [s.stats.stone, 4], target: g => g.nearestRock() },
-  { text: "Fabrique uma espada", hint: "Abra a Mochila 🎒", progress: (s, i) => [i.sword, 1] },
-  { text: "Construa uma fogueira", hint: "Construir 🧱 → Fogueira. As Sombras têm medo dela", progress: s => [s.stats.fires, 1] },
+  { text: "Fabrique uma espada", hint: "Abra a Mochila 🎒", progress: (s, i, g) => [i.sword || g.gear.has("weapon") ? 1 : 0, 1] },
+  { text: "Construa uma fogueira", hint: "Construir 🧱 → Fogueira. As Sombras têm medo dela", progress: s => [s.stats.fires, 1], gear: "head" },
   { text: "Coma alguma coisa", hint: "Maçãs caem das árvores. Dá para pescar no píer e no lago", progress: s => [s.stats.ate, 1] },
-  { text: "Construa uma casa com porta e telhado", hint: "Construir 🧱 → Cabana. Há lotes livres no bairro novo", progress: (s, i, g) => [g.building.houseProgress(), 5], target: g => g.nearestLot() },
-  { text: "Sobreviva a uma noite", hint: "Durma na cama 🛏️ ou lute perto da fogueira ⚔️", progress: s => [s.stats.nights, 1] },
+  { text: "Construa uma casa com porta e telhado", hint: "Construir 🧱 → Cabana. Há lotes livres no bairro novo", progress: (s, i, g) => [g.building.houseProgress(), 5], target: g => g.nearestLot(), gear: "neck" },
+  { text: "Sobreviva a uma noite", hint: "Durma na cama 🛏️ ou lute perto da fogueira ⚔️", progress: s => [s.stats.nights, 1], gear: "feet" },
   { text: "Vença e capture bichos", hint: "Desafie ⚔️, deixe tonto 💫 e jogue a cápsula 🔮", progress: s => [s.monsters.length, 3], target: g => g.nearestWild() },
-  { text: "Comande as habilidades do seu bicho", hint: "Botões redondos embaixo, ou teclas 1 e 2", progress: s => [s.stats.skills, 3] },
+  { text: "Comande as habilidades do seu bicho", hint: "Barra de batalha embaixo, ou teclas Z e X", progress: s => [s.stats.skills, 3], gear: "ring" },
   { text: "Encontre os cristais do farol", hint: "Siga a seta até o brilho azul", progress: s => [s.crystals.length, 5], target: g => g.nearestCrystal() },
   { text: "Acenda o farol", hint: "Leve os cristais até a porta do farol", progress: s => [s.lit ? 1 : 0, 1], target: () => LIGHTHOUSE },
   { text: "Derrote o Rei das Sombras!", hint: "A fogueira não assusta o rei. Lute!", progress: s => [s.won ? 1 : 0, 1], target: g => g.king?.root.position }
@@ -93,6 +97,12 @@ export class Survival {
     this.fishing = new Fishing(this);
     this.squad = new Squad(this);
     this.team = new Team(this);
+    this.gear = new Gear(this);
+    this.bag = new Bag(this);
+    this.store = new Store(this);
+    this.bag.renderCoins();
+    this.state.mp ??= this.maxMp;
+    this.shortcuts = new Shortcuts(this);
     this.quests = new Quests(this);
     this.wilds = new Wilds(this);
     this.$ = id => document.getElementById(id);
@@ -158,15 +168,32 @@ export class Survival {
     });
   }
 
+  discard(pickup) {
+    this.scene.remove(pickup.mesh);
+    pickup.mesh.traverse(o => o.geometry?.dispose());
+    this.pickups.splice(this.pickups.indexOf(pickup), 1);
+  }
   collect(pickup) {
+    // Sem espaço, o item continua no chão.
+    if (pickup.type === "gear" ? !this.gear.fits(pickup.item) : pickup.type === "chest" ? !this.bag.free : !this.bag.room(pickup.type)) return this.bag.full();
+    if (pickup.type === "gear") {
+      this.discard(pickup);
+      const { title, text } = this.gear.add(pickup.item);
+      this.banner(title, text);
+      return this.changed();
+    }
     pickup.back = 90 + Math.random() * 60; // segundos até reaparecer
     pickup.mesh.visible = false;
     if (pickup.type === "chest") {
       const loot = { capsule: 1 + Math.floor(Math.random() * 3), apple: 1 + Math.floor(Math.random() * 2), stone: 1 + Math.floor(Math.random() * 3) };
-      for (const [k, n] of Object.entries(loot)) this.items[k] += n;
-      this.toast(`Baú aberto! ${Object.entries(loot).map(([k, n]) => `+${n} ${ITEMS[k].icon}`).join("  ")}`);
+      const coins = 5 + Math.floor(Math.random() * 11);
+      this.bag.pay(coins);
+      const found = this.gear.fromChest();
+      if (found) this.banner(found.title, found.text);
+      this.toast(`Baú aberto! ${Object.entries(loot).map(([k, n]) => `+${n} ${ITEMS[k].icon}`).join("  ")}  +${coins} 🪙`);
+      for (const [k, n] of Object.entries(loot)) this.bag.reward(k, n);
     } else {
-      this.items[pickup.type]++;
+      this.bag.give(pickup.type, 1);
       this.toast(`+1 ${ITEMS[pickup.type].icon} ${ITEMS[pickup.type].name}`);
     }
     this.changed();
@@ -175,15 +202,16 @@ export class Survival {
   /** Chamado pelo corte de árvores e pedras. */
   gathered(kind, amount, planted) {
     if (kind === "rock") {
-      this.items.stone += amount;
+      const got = this.bag.give("stone", amount);
       if (this.enabled) this.state.stats.stone += amount;
-      this.toast(`+${amount} 🪨 Pedra`);
+      if (got) this.toast(`+${got} 🪨 Pedra`);
+      if (got < amount) this.bag.full();
     } else {
-      this.addWood(amount);
+      const got = this.bag.give("wood", amount);
       if (this.enabled) this.state.stats.wood += amount;
-      const apple = !planted && Math.random() < .5;
-      if (apple) this.items.apple++;
-      this.toast(`🪵 +${amount} de madeira!${apple ? "  +1 🍎" : ""}`);
+      const apple = !planted && Math.random() < .5 && this.bag.give("apple", 1);
+      if (got) this.toast(`🪵 +${got} de madeira!${apple ? "  +1 🍎" : ""}`);
+      if (got < amount) this.bag.full();
     }
     this.changed();
   }
@@ -212,19 +240,32 @@ export class Survival {
   }
   has(cost) { return Object.entries(cost).every(([k, n]) => (k === "wood" ? this.getWood() : this.items[k]) >= n); }
   craft(recipe) {
-    if (recipe.once && this.items[recipe.item]) return;
+    if (recipe.once && this.gear.has("weapon")) return;
     if (!this.has(recipe.cost)) return this.toast(`Falta material: ${costText(recipe.cost)}`);
     for (const [k, n] of Object.entries(recipe.cost)) k === "wood" ? this.addWood(-n) : this.items[k] -= n;
+    if (recipe.item !== "sword" && this.bag.room(recipe.item) < recipe.amount) { // devolve o material
+      for (const [k, n] of Object.entries(recipe.cost)) this.bag.change(k, n);
+      return this.toast("🎒 Mochila cheia! Guarde algo no banco 🏦");
+    }
     this.items[recipe.item] += recipe.amount;
+    if (recipe.item === "sword") this.gear.add({ slot: "weapon", level: 1 });
     this.toast(`${ITEMS[recipe.item].icon} ${ITEMS[recipe.item].name} pronta!`.replace("Suco mágico pronta", "Suco mágico pronto"));
     this.changed();
   }
-  changed() { this.checkMission(); this.renderHud(); this.renderBag(); this.team.render(); this.persist(); }
+  changed() { this.checkMission(); this.renderHud(); this.renderBag(); this.team.render(); this.gear.render(); this.store.render(); this.persist(); }
 
   // ---------- Missões ----------
-  get maxHp() { return playerMaxHp(this.state.level); }
+  get maxHp() { return playerMaxHp(this.state.level) + this.gear.stats.hp; }
+  get maxMp() { return playerMaxMp(this.state.level); }
+  /** Vida por segundo: bem alimentado recupera mais, com fome nada. Cresce um pouco com o nível. */
+  get hpRate() { const { hunger, level } = this.state; return (hunger > 70 ? .8 : hunger > 35 ? .4 : 0) * (1 + .04 * (level - 1)); }
+  get mpRate() { const { hunger, level } = this.state; return (hunger > 35 ? 1.5 : .8) * (1 + .04 * (level - 1)); }
+  /** Quanto o anel aumenta os golpes e habilidades do bicho. */
+  get petBonus() { return 1 + this.gear.stats.pet / 100; }
+  /** Uma tela cheia está aberta: o jogo espera. */
+  get screenOpen() { return this.team.open || this.gear.open || this.store.open; }
   /** Força de um golpe do jogador. */
-  strike() { return (this.items.sword ? 2 : 1) * playerBonus(this.state.level); }
+  strike() { return (1 + this.gear.stats.attack / 100) * playerBonus(this.state.level); }
   gainXp(amount) {
     const s = this.state, before = s.level;
     if (s.level >= TOP_LEVEL) return;
@@ -233,10 +274,11 @@ export class Survival {
     if (s.level === TOP_LEVEL) s.xp = 0;
     if (s.level === before) return;
     s.hp = this.maxHp;
-    this.items.capsule++;
+    s.mp = this.maxMp;
+    this.bag.reward("capsule", 1);
     this.effects.ring(this.player, "#ffe27a", 4);
     this.effects.burst(this.player, "#ffe27a", 26, 2.2);
-    this.banner(`⭐ Você chegou ao nível ${s.level}!`, "Mais vida, golpes mais fortes e +1 🔮. Os bichos também cresceram");
+    this.banner(`⭐ Você chegou ao nível ${s.level}!`, "Mais vida e MP, golpes mais fortes e +1 🔮. Os bichos também cresceram");
     this.wilds.reroll();
   }
   checkMission() {
@@ -245,12 +287,14 @@ export class Survival {
     while (s.mission < MISSIONS.length) {
       const [done, total] = MISSIONS[s.mission].progress(s, this.items, this);
       if (done < total) break;
-      s.mission++;
+      const { gear } = MISSIONS[s.mission++];
       this.gainXp(12);
       if (s.mission === MISSIONS.length) return this.victory();
-      this.items.capsule++;
-      this.items.apple++;
-      this.banner("Missão cumprida! +1 🔮 +1 🍎", MISSIONS[s.mission].text);
+      this.bag.reward("capsule", 1);
+      this.bag.reward("apple", 1);
+      this.bag.pay(20);
+      if (gear) this.gear.add(this.gear.make(s.level, { slot: gear }));
+      this.banner(`Missão cumprida! +1 🔮 +1 🍎 +20 🪙${gear ? ` +${SLOTS[gear].icon} ${SLOTS[gear].name}` : ""}`, MISSIONS[s.mission].text);
     }
   }
   victory() {
@@ -398,7 +442,7 @@ export class Survival {
           } else {
             this.state.active = this.state.monsters.length - 1;
             this.summon(true);
-            this.banner(`${data.icon} ${data.name} capturado!`, "Comande as habilidades nos botões redondos");
+            this.banner(`${data.icon} ${data.name} capturado!`, "Comande as habilidades na barra de batalha");
           }
         } else {
           monster.down = Math.max(monster.down, 8); // ainda dá tempo de tentar de novo
@@ -454,9 +498,9 @@ export class Survival {
       this.enemies.forEach(e => e.hp = Math.min(e.hp, 0));
     } else if (Math.random() < .35) {
       const key = Math.random() < .5 ? "apple" : "capsule";
-      this.items[key]++;
-      this.toast(`A Sombra deixou cair +1 ${ITEMS[key].icon}`);
+      if (this.bag.give(key, 1)) this.toast(`A Sombra deixou cair +1 ${ITEMS[key].icon}`);
     }
+    this.bag.pay(enemy.king ? 100 : 3);
     this.state.stats.kills++;
     this.quests.count("kill");
     this.gainXp(enemy.king ? 60 : 4);
@@ -467,7 +511,7 @@ export class Survival {
   hurtPlayer(amount) {
     if (!this.enabled || this.safe > 0 || this.shield > 0) return; // um respiro entre um golpe e outro
     this.safe = 1.1;
-    this.state.hp -= amount;
+    this.state.hp -= amount * (1 - this.gear.stats.defense / 100);
     this.hurt = 1;
     this.fishing.stop(); // levou um golpe: solta a vara
     if (this.state.hp <= 0) this.faint();
@@ -486,7 +530,8 @@ export class Survival {
   /** Fala com a enfermeira: a Axolina cura o jogador e o time inteiro, até quem desmaiou. */
   nurse(person) {
     this.state.hp = this.maxHp;
-    for (const pet of this.state.monsters) { this.squad.heal(pet, 1000); pet.food = Math.max(60, pet.food); }
+    this.state.mp = this.maxMp;
+    for (const pet of this.state.monsters) this.squad.revive(pet);
     const { healer } = this.life;
     healer.joy = 2.2;
     healer.root.rotation.y = Math.atan2(this.player.x - healer.root.position.x, this.player.z - healer.root.position.z);
@@ -581,7 +626,7 @@ export class Survival {
     if (battle && battle.icon !== "⚔️") return battle; // a cápsula vem antes da árvore
     if (tree) return null;
     if (battle) return battle;
-    if (this.fishing.spot()) return { icon: "🎣", label: "Pescar", run: () => this.fishing.start() };
+    if (this.fishing.spot()) return { icon: "🎣", label: "Pescar", run: () => this.bag.room("fish") ? this.fishing.start() : this.bag.full() };
     return null;
   }
   sleep() {
@@ -594,6 +639,7 @@ export class Survival {
       for (const e of [...this.enemies]) this.removeEnemy(e);
       this.state.time = .9999;
       this.state.hp = this.maxHp;
+      this.state.mp = this.maxMp;
       for (const pet of this.state.monsters) this.squad.heal(pet, 1000);
       this.state.hunger = Math.max(10, this.state.hunger - 15);
     }, 700);
@@ -608,7 +654,7 @@ export class Survival {
   // ---------- Atualização ----------
   update(dt) {
     const s = this.state, player = this.player, time = performance.now() / 1000;
-    const paused = !this.$("inventory-panel").classList.contains("hidden") || !this.$("end-overlay").classList.contains("hidden") || this.team.open;
+    const paused = !this.$("inventory-panel").classList.contains("hidden") || !this.$("end-overlay").classList.contains("hidden") || this.screenOpen;
     this.paused = paused;
     if (paused) dt = 0;
 
@@ -629,7 +675,8 @@ export class Survival {
       s.hunger = Math.max(0, s.hunger - dt * 100 / 420);
       if (s.hunger <= 0) { s.hp -= dt * 1.6; if (s.hp <= 0) this.faint(); }
       const warm = this.fires().some(f => Math.hypot(f.x - player.x, f.z - player.z) < FIRE_RADIUS);
-      if (s.hunger > 35) s.hp = Math.min(this.maxHp, s.hp + dt * (warm ? 1.8 : .5));
+      s.hp = Math.min(this.maxHp, s.hp + dt * this.hpRate * (warm ? 3 : 1)); // a fogueira ajuda
+      s.mp = Math.min(this.maxMp, s.mp + dt * this.mpRate);
 
       if (this.kingFight() && !this.king) this.spawnEnemy(true);
       this.spawnClock += dt;
@@ -640,6 +687,7 @@ export class Survival {
     this.shield = Math.max(0, this.shield - dt);
     this.squad.update(dt);
     this.quests.update(dt, time);
+    this.store.update(dt);
     this.show.update(dt);
     this.effects.update(dt, player, this.shield);
     if (dt > 0) for (const e of [...this.enemies]) this.updateEnemy(e, dt);
@@ -653,7 +701,7 @@ export class Survival {
       const from = pet.root.position, enemy = this.foes.filter(e => e.hp > 0 && e.root.position.distanceTo(from) < 10)
         .sort((a, b) => a.root.position.distanceTo(from) - b.root.position.distanceTo(from))[0];
       if (enemy && pet.cooldown <= 0) {
-        const data = MONSTERS[pet.type], strength = bonus(this.squad.pet);
+        const data = MONSTERS[pet.type], strength = bonus(this.squad.pet) * this.petBonus;
         pet.cooldown = this.squad.pet.food < 20 ? 4 : 2.4; // com fome ataca mais devagar
         this.shoot(data.color, .16, from.clone().setY(from.y + .7 * pet.size), () => enemy.root.position.clone().setY(enemy.root.position.y + (enemy.king ? 1.8 : .7 * (enemy.size ?? 1))), .35, .3, () => this.damage(enemy, data.power * strength));
       }
@@ -678,9 +726,10 @@ export class Survival {
 
     if (dt > 0) this.updateNight(dt);
     this.fishing.update(dt);
-    this.controller.busy ||= this.fishing.busy || this.team.open;
+    this.controller.busy ||= this.fishing.busy || this.screenOpen;
 
-    for (const p of this.pickups) {
+    for (const p of [...this.pickups]) {
+      if (p.ttl && (p.ttl -= dt) <= 0) { this.discard(p); continue; } // peça deixada no chão some depois de um tempo
       if (p.back > 0) { p.back -= dt; if (p.back <= 0) p.mesh.visible = true; continue; }
       if (p.type !== "chest") { p.mesh.rotation.y = time * 1.5; p.mesh.position.y = p.y + .15 + Math.sin(time * 2.5) * .08; }
       if (!this.vehicles.driving && this.distance(p.mesh.position) < 1.1 && Math.abs(player.y - p.y) < 1.5) this.collect(p);
@@ -699,7 +748,7 @@ export class Survival {
     this.$("hurt").style.opacity = this.hurt * .8;
     if (this.enabled && s.hp < this.maxHp * .25) this.$("hurt").style.opacity = Math.max(this.hurt * .8, .25 + Math.sin(time * 5) * .15);
     this.hudClock += dt;
-    if (this.hudClock > .15) { this.hudClock = 0; this.renderHud(); this.squad.render(); this.quests.render(); this.greetZone(); }
+    if (this.hudClock > .15) { this.hudClock = 0; this.renderHud(); this.squad.render(); this.shortcuts.render(); this.quests.render(); this.greetZone(); }
   }
 
   /** Avisa o nome da região quando o jogador chega nela. */
@@ -740,7 +789,10 @@ export class Survival {
     if (!this.enabled) return;
     this.$("hp-bar").style.width = `${Math.max(0, s.hp / this.maxHp * 100)}%`;
     this.$("hunger-bar").style.width = `${s.hunger}%`;
-    this.$("level").textContent = s.level;
+    this.$("mp-bar").style.width = `${s.mp / this.maxMp * 100}%`;
+    this.$("mp").textContent = Math.floor(s.mp);
+    this.$("hp").textContent = Math.max(0, Math.ceil(s.hp));
+    this.$("level").textContent = `Nv ${s.level}`;
     this.$("xp-bar").style.width = `${s.level >= TOP_LEVEL ? 100 : s.xp / playerXp(s.level) * 100}%`;
     this.$("hunger-bar").classList.toggle("low", s.hunger < 25);
     this.$("clock").textContent = `${this.isNight() ? "🌙 Noite" : s.time > .58 ? "🌇 Entardecer" : "☀️ Dia"} ${s.day}`;
@@ -776,25 +828,26 @@ export class Survival {
     this.$("bag").addEventListener("click", e => {
       const button = e.target.closest("button");
       if (!button) return;
-      const { use, craft, team, quest } = button.dataset;
+      const { use, craft, team, quest, gear } = button.dataset;
       if (quest) { this.quests.save.tracked = quest; this.changed(); }
       if (use) this.use(use);
       if (craft) this.craft(RECIPES[craft]);
       if (team) this.team.show();
+      if (gear) this.gear.show();
     });
     this.renderBag();
   }
   renderBag() {
     const row = (left, right) => `<div class="inventory-row"><span>${left}</span>${right}</div>`;
     const s = this.state;
-    let html = row(`⭐ Seu nível: ${s.level}<small>${s.level >= TOP_LEVEL ? "Nível máximo!" : `Experiência ${s.xp}/${playerXp(s.level)}`} · Vida máxima ${this.maxHp}</small>`, "") + row("🪵 Madeira", `<strong>${this.getWood()}</strong>`);
-    for (const [key, item] of Object.entries(ITEMS)) if (this.items[key] || !item.use && key !== "sword") {
+    let html = this.gear.html() + row(`⭐ Seu nível: ${s.level}<small>${s.level >= TOP_LEVEL ? "Nível máximo!" : `Experiência ${s.xp}/${playerXp(s.level)}`} <br>❤️ ${Math.ceil(s.hp)}/${this.maxHp} (+${this.hpRate.toFixed(1)} por segundo)<br>🔷 ${Math.floor(s.mp)}/${this.maxMp} (+${this.mpRate.toFixed(1)} por segundo)</small>`, "") + row(`🎒 Espaço: ${this.bag.used} de ${BAG_SPACES}<small>Guarde no banco 🏦 o que não couber</small>`, "") + row("🪙 Moedas", `<strong>${this.bag.coins}</strong>`) + row("🪵 Madeira", `<strong>${this.getWood()}</strong>`);
+    for (const [key, item] of Object.entries(ITEMS)) if (key !== "sword" && (this.items[key] || !item.use)) {
       html += row(`${item.icon} ${item.name}`, `<span><strong>${this.items[key]}</strong>${item.use ? ` <button data-use="${key}">${item.use}</button>` : ""}</span>`);
     }
     html += this.quests.html();
     html += "<h3>Fabricar</h3>";
     RECIPES.forEach((r, i) => {
-      const item = ITEMS[r.item], owned = r.once && this.items[r.item];
+      const item = ITEMS[r.item], owned = r.once && this.gear.has("weapon");
       html += row(`${item.icon} ${item.name}${r.amount > 1 ? ` ×${r.amount}` : ""}<small>${r.info} · ${costText(r.cost)}</small>`,
         `<button data-craft="${i}" ${owned || !this.has(r.cost) ? "class=\"off\"" : ""}>${owned ? "✓" : "Fazer"}</button>`);
     });

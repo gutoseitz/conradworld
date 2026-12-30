@@ -273,6 +273,7 @@ export class Character {
       }
       if (look.apron) k.round(.46, .5, .03, 0, .2, .195, look.apron, .012);
     });
+    if (look.alien) this.torso.name = "alien";
     this.head = joint(this.torso, 0, look.alien ? .94 : .72, 0, k => {
       if (look.alien) return drawAlienHead(k, look);
       k.round(.58, .54, .54, 0, .27, 0, look.skin, .13);

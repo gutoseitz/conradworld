@@ -15,6 +15,7 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 
 /** Quanto cada nível do jogador vale. */
 export const playerMaxHp = level => 100 + 8 * (level - 1);
+export const playerMaxMp = level => 60 + 6 * (level - 1);
 export const playerBonus = level => 1 + .12 * (level - 1);
 export const playerXp = level => 12 + 10 * (level - 1);
 
@@ -76,12 +77,16 @@ export class Wilds {
     m.halo.scale.setScalar(m.size);
     game.scene.add(m.halo);
     game.effects.burst(m.root.position, data.color, 14, 2);
+    let coins = 0;
     if (!m.paid) { // só a primeira vitória sobre cada bicho dá experiência
       m.paid = true;
       if (game.squad.pet) game.squad.train(game.squad.pet, (2 + Math.floor(m.level / 2)) * (data.giant ? 2 : 1));
+      game.gear.drop(m, data.giant, girth(m) + 1.2);
+      coins = (4 + m.level * 2) * (data.giant ? 3 : 1);
+      game.bag.pay(coins);
       game.gainXp((5 + m.level) * (data.giant ? 2 : 1));
     }
-    game.toast(this.tooStrong(m) ? `${data.name} ficou tonto, mas é forte demais: chegue ao nível ${m.level - 1}` : `${data.name} ficou tonto! Jogue a cápsula 🔮`);
+    game.toast(this.tooStrong(m) ? `${data.name} ficou tonto, mas é forte demais: chegue ao nível ${m.level - 1}` : `${data.name} ficou tonto! Jogue a cápsula 🔮${coins ? `  +${coins} 🪙` : ""}`);
     game.changed();
   }
   wake(m) {

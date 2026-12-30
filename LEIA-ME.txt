@@ -1,5 +1,33 @@
-CONRADWORLD PWA — PROTÓTIPO 1.2
+CONRADWORLD PWA — PROTÓTIPO 1.3
 ================================
+
+NOVIDADES DA 1.3 — ATALHOS, BARRA DE BATALHA E EQUIPAMENTOS
+- 5 atalhos embaixo da tela, um para cada bicho da bolsa: toque para chamar.
+  Tocar no bicho que já está com você guarda ele na cápsula. O atalho vazio e
+  o botão Ver e trocar da Mochila abrem a tela de cuidados.
+- Na volta, a cápsula abre, o bicho pula para dentro e ela retorna para a mão.
+- Barra de batalha com as 4 habilidades do bicho e o poder do personagem.
+- Barra de MP (🔷): as habilidades dos bichos gastam MP, e as mais fortes gastam
+  mais. Ele volta sozinho e aumenta com o seu nível.
+- Bem alimentado, você recupera vida aos poucos; com fome, não recupera.
+- Os bichos aprendem habilidades mais fortes: a 3ª no nível 6 e a 4ª no 12.
+- Bicho desmaiado só volta depois de reanimado pela Enfermeira Aurora.
+- No teclado, 1 a 5 chamam os bichos. As habilidades passaram para Z, X, C e V,
+  e o poder para B.
+- Equipamentos em 7 lugares: espada (ataque), capacete, armadura e calça
+  (defesa), botas (velocidade), amuleto (vida) e anel (força do bicho). Cada peça tem
+  nível, de 1 a 20, e algumas têm um benefício extra.
+- As peças vêm dos baús, das missões e dos bichos derrotados. Os gigantes
+  sempre deixam uma. Para vestir: botão Equipar, ou tecla G.
+- A tela de equipamentos mostra o personagem no meio e o lugar de cada peça.
+  Arraste para girar. O que ele veste aparece também durante o jogo.
+- A mochila tem 20 espaços. Itens iguais se juntam no mesmo espaço e cada peça
+  de equipamento guardada ocupa um. O que você veste não conta.
+- Moedas: ganhe com lutas, missões e baús, ou vendendo no mercado.
+- Mercado (Dona Nair, na rua principal): compra e venda de itens e peças.
+- Banco (Seu Osvaldo, na rua principal): 60 espaços para guardar coisas.
+- Atalhos de itens ao lado dos bichos: maçã, peixe, suco e cápsula (teclas
+  6 a 9).
 
 NOVIDADES DA 1.2 — BICHOS DA NOITE E PESCA
 - Quando escurece surgem bichos que não existem de dia: Morceguim, Corujito,
@@ -94,8 +122,10 @@ CONTROLES
 - W/A/S/D ou setas: andar e dirigir      - Shift: correr
 - Espaço: pular / frear o jipe           - E: entrar (perto) e sair do jipe
 - F: ação do botão laranja (cortar, quebrar, atacar, capturar, pescar)
-- Q: comer                               - 1, 2 e 3: habilidades e poder
-- T: trocar de bicho
+- Q: comer                               - 1 a 5: chamar um bicho da bolsa
+- 6 a 9: maçã, peixe, suco e cápsula
+- Z, X, C e V: habilidades do bicho      - B: poder do personagem
+- T: tela de troca de bichos             - G: equipamentos
 - Arrastar na tela (mouse ou dedo): olhar em volta
 - Celular: joystick à esquerda (até a borda para correr) e botões à direita
 - Construir: escolha a peça e clique ou toque no chão
@@ -129,5 +159,11 @@ ARQUIVOS
 - js/night.js     monstros da noite
 - js/fishing.js   animação da pesca
 - js/team.js      tela de troca de bichos
+- js/gear.js      equipamentos do personagem
+- js/advanced.js  habilidades aprendidas por nível
+- js/doll.js      peças no corpo e boneco da tela de equipamentos
+- js/bag.js       espaço da mochila, cofre e moedas
+- js/store.js     telas do mercado e do banco
+- js/shortcuts.js  atalhos de itens
 - js/capsule.js   animação da cápsula
 

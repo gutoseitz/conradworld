@@ -1,5 +1,6 @@
 // Tela de troca: os bichos da bolsa, os que ficaram no hospital e os cuidados de cada um.
 import { MONSTERS, tallness } from "./monsters.js";
+import { skillsOf, mpCost } from "./advanced.js";
 import { BAG_LIMIT, MAX_LEVEL, maxHp, xpNeeded } from "./squad.js";
 
 const percent = (value, total) => `${Math.max(0, Math.min(100, value / total * 100))}%`;
@@ -17,7 +18,7 @@ export class Team {
       else if (act) this.act(act, +pet);
     });
     window.addEventListener("keydown", e => {
-      if (e.repeat || !game.playing()) return;
+      if (e.repeat || !game.playing() || game.gear.open || game.store.open) return;
       if (e.code === "Escape" && this.open || e.code === "KeyT") this.open ? this.close() : this.show();
     });
   }
@@ -75,11 +76,11 @@ export class Team {
     let actions = "";
     if (pet.stored) actions = this.atHospital ? button("take", "🎒 Levar na bolsa", `main ${squad.bag.length < BAG_LIMIT ? "" : "off"}`) : "";
     else {
-      actions = button("swap", out ? "🔮 Guardar na cápsula" : pet.down ? "Desmaiado" : squad.pet ? "🔁 Trocar por este" : "🔮 Chamar", `main ${pet.down ? "off" : ""}`)
+      actions = button("swap", out ? "🔮 Guardar na cápsula" : pet.down ? "🏥 Leve à Enfermeira Aurora para reanimar" : squad.pet ? "🔁 Trocar por este" : "🔮 Chamar", `main ${pet.down ? "off" : ""}`)
         + button("feed", "🍎 Alimentar") + button("cure", "🧃 Curar") + button("cuddle", "💖 Carinho")
         + (this.atHospital ? button("store", "🏥 Deixar aqui") : "");
     }
-    return `<section class="team-details"><strong>${s.icon} ${s.name} · Nv ${pet.level} · ${tallness(pet.type, pet.level)} m</strong><small>${s.giant ? "👑 Gigante · " : ""}${s.skills.map(k => `${k.icon} ${k.name}`).join(" · ")}</small>
+    return `<section class="team-details"><strong>${s.icon} ${s.name} · Nv ${pet.level} · ${tallness(pet.type, pet.level)} m</strong><small>${s.giant ? "👑 Gigante · " : ""}${skillsOf(pet.type).map(k => pet.level < (k.from ?? 1) ? `🔒 ${k.name} (Nv ${k.from})` : `${k.icon} ${k.name} (${mpCost(k)} MP)`).join(" · ")}</small>
       <div class="team-bars">${bar(`❤️ ${Math.ceil(pet.hp)}/${max}`, "hp", percent(pet.hp, max))}${bar(`🍗 ${Math.round(pet.food)}%`, "food", percent(pet.food, 100))}${bar(`⭐ ${top ? "máx." : `${pet.xp}/${xpNeeded(pet)}`}`, "xp", top ? "100%" : percent(pet.xp, xpNeeded(pet)))}</div>
       <div class="team-actions">${actions}</div></section>`;
   }

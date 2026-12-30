@@ -12,7 +12,7 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 - 16 casas e um hospital onde dá para entrar. No hospital, a enfermeira e o bicho dela curam o time todo.
 - 21 missões dadas pelos moradores, com recompensas.
 - Quatro personagens para escolher, cada um com um poder: Carlo Acutis, Terezinha, ET Bilu e São Miguel.
-- Modo sobrevivência: 12 missões, vida, fome, dia e noite, e um chefe final.
+- Modo sobrevivência: 12 missões, vida, MP, fome, dia e noite, e um chefe final.
 - Modo livre, sem fome nem inimigos.
 - Construção de casas prontas ou peça por peça, com interior, porta e escada.
 - Coleta de madeira e pedra, fabricação de itens e pesca.
@@ -21,7 +21,10 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 - 5 bichos que surgem ao escurecer e somem ao amanhecer.
 - Pesca animada no píer e nos lagos.
 - O tamanho de cada bicho acompanha o nível dele.
-- 20 monstrinhos originais, com vida, fome, nível e duas habilidades cada: dragõezinhos, bichos da água, de choque e outros.
+- 20 monstrinhos originais, com vida, fome, nível e quatro habilidades cada, duas delas aprendidas nos níveis 6 e 12: dragõezinhos, bichos da água, de choque e outros.
+- Mochila com limite de espaço, banco para guardar o que sobra e mercado para comprar e vender com moedas.
+- Equipamentos com nível e benefícios em 7 lugares do corpo, achados em baús, missões e lutas.
+- Atalhos na tela para chamar os 5 bichos da bolsa e usar itens, além de uma barra com as ações de batalha.
 - Bolsa com até 5 bichos e tela de troca, com animação da cápsula. Os outros ficam no hospital.
 - Jipe para dirigir.
 - Controles por teclado e mouse ou por toque.
@@ -46,9 +49,12 @@ Para jogar no celular pelo mesmo Wi-Fi, rode `node servidor.js celular` e abra n
 | Correr | Shift |
 | Pular / frear | Espaço |
 | Cortar, atacar, capturar, pescar, conversar, dormir | F |
-| Habilidades do bicho | 1 e 2 |
-| Poder do personagem | 3 |
-| Trocar de bicho | T |
+| Chamar um bicho da bolsa | 1 a 5 |
+| Usar maçã, peixe, suco ou cápsula | 6 a 9 |
+| Habilidades do bicho | Z, X, C e V |
+| Poder do personagem | B |
+| Tela de troca de bichos | T |
+| Equipamentos | G |
 | Comer | Q |
 | Entrar e sair do jipe | E |
 | Olhar em volta | Arrastar o mouse |
@@ -68,8 +74,14 @@ No celular, use o joystick e os botões da tela, com o aparelho deitado.
 | `js/survival.js` | Missões, itens, dia e noite, inimigos |
 | `js/squad.js` | Vida, cuidados e nível dos bichos capturados |
 | `js/team.js` | Tela de troca de bichos |
+| `js/gear.js` | Equipamentos do personagem |
+| `js/doll.js` | Peças no corpo e boneco da tela de equipamentos |
+| `js/bag.js` | Espaço da mochila, cofre do banco e moedas |
+| `js/store.js` | Telas do mercado e do banco |
+| `js/shortcuts.js` | Atalhos de itens |
 | `js/capsule.js` | Animação da cápsula |
 | `js/skills.js` | Habilidades, poderes e efeitos visuais |
+| `js/advanced.js` | Habilidades aprendidas por nível |
 | `js/homes.js` | Casas dos moradores e hospital, por dentro e por fora |
 | `js/quests.js` | Conversas e missões dos moradores |
 | `js/items.js` | Itens da mochila |

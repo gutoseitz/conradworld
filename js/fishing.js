@@ -99,7 +99,7 @@ export class Fishing {
     } else { // mostra o peixe, ou a boia volta vazia
       this.once("catch", () => {
         if (this.lucky) {
-          game.items.fish++;
+          game.bag.reward("fish", 1);
           effects.burst(fish.position, "#8fe0ff", 14, 1.4);
         }
         game.toast(this.lucky ? "🐟 Você pescou um peixe!" : "O peixe escapou… tente de novo");

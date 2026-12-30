@@ -2,10 +2,12 @@
 import * as THREE from "three";
 import { Kit } from "./kit.js";
 import { ITEMS } from "./items.js";
+import { SLOTS } from "./gear.js";
+import { SERVICES } from "./store.js";
 import { MONSTERS } from "./monsters.js";
 import { PIER, ZONES } from "./world.js";
 
-const TALK = 2.6;
+const TALK = 2.6, COINS = 25; // moedas de cada missão
 const ofElement = (...list) => pet => list.includes(MONSTERS[pet.type].element);
 const DRAGONS = ["draguim", "dragelo", "draceu", "vulcanor"];
 const place = key => ({ x: ZONES[key].x, z: ZONES[key].z, r: ZONES[key].r, name: ZONES[key].name });
@@ -14,6 +16,7 @@ const place = key => ({ x: ZONES[key].x, z: ZONES[key].z, r: ZONES[key].r, name:
  * Cada morador pede uma missão por vez, na ordem.
  *   bring: itens que ele recebe na entrega   visit: lugar para conhecer
  *   count: ação para repetir n vezes         own: bicho que precisa estar no time
+ *   gear: peça de equipamento que ele dá, no nível do jogador
  *   talk: recado para outro morador          survival: só aparece na sobrevivência
  */
 export const QUESTS = {
@@ -22,38 +25,38 @@ export const QUESTS = {
     { id: "recado", title: "Recado para o padeiro", ask: "Avisa o Padeiro Zé que a torta ficou pronta? Ele fica na porta da padaria.", done: "Oba, já vou buscar a minha fatia! Toma um lanche.", talk: "Padeiro Zé", reward: { apple: 3, capsule: 1 } }],
   "Seu Antônio": [
     { id: "banco", title: "Banco da praça", ask: "O banco da praça quebrou. Com 12 madeiras eu conserto num instante.", done: "Ficou novinho! Você é gente boa.", bring: { wood: 12 }, reward: { capsule: 3, stone: 2 } },
-    { id: "vulcao", title: "O vulcão dos dragões", ask: "Dizem que nasceram dragõezinhos no vulcão. Vai lá ver se é verdade?", done: "Então é verdade! Eu sabia!", visit: place("volcano"), reward: { capsule: 4, juice: 1 } }],
+    { id: "vulcao", gear: "body", title: "O vulcão dos dragões", ask: "Dizem que nasceram dragõezinhos no vulcão. Vai lá ver se é verdade?", done: "Então é verdade! Eu sabia!", visit: place("volcano"), reward: { capsule: 4, juice: 1 } }],
   "Bia": [
     { id: "disco", title: "Luzes no campo", ask: "Eu vi uma luz estranha caindo no campo! Descobre o que era?", done: "Um disco voador?! Eu sabia que não era sonho!", visit: place("saucer"), reward: { capsule: 2, apple: 2 } },
-    { id: "agua", title: "Amigo da água", ask: "Meu sonho é ver de perto um bicho da água. Captura um no lago?", done: "Que fofura! Cuida bem dele, tá?", own: ofElement("water"), hint: "Capture um bicho da água", target: "lake", reward: { capsule: 3, fish: 2 } }],
+    { id: "agua", gear: "neck", title: "Amigo da água", ask: "Meu sonho é ver de perto um bicho da água. Captura um no lago?", done: "Que fofura! Cuida bem dele, tá?", own: ofElement("water"), hint: "Capture um bicho da água", target: "lake", reward: { capsule: 3, fish: 2 } }],
   "Rafa": [
-    { id: "treino", title: "Treino de campeão", ask: "Quero ver seu bicho em ação! Usa 5 habilidades dele.", done: "Uau, vocês são uma dupla incrível!", count: ["skill", 5, "habilidades"], reward: { capsule: 2, juice: 1 }, xp: 4 },
-    { id: "choque", title: "Bicho de choque", ask: "Lá no Campo dos Raios tem uns bichos que soltam faísca. Pega um?", done: "Bzzt! Cuidado para não levar choque!", own: ofElement("electric"), hint: "Capture um bicho elétrico", target: "storm", reward: { capsule: 4 } }],
+    { id: "treino", gear: "weapon", title: "Treino de campeão", ask: "Quero ver seu bicho em ação! Usa 5 habilidades dele.", done: "Uau, vocês são uma dupla incrível!", count: ["skill", 5, "habilidades"], reward: { capsule: 2, juice: 1 }, xp: 4 },
+    { id: "choque", gear: "ring", title: "Bicho de choque", ask: "Lá no Campo dos Raios tem uns bichos que soltam faísca. Pega um?", done: "Bzzt! Cuidado para não levar choque!", own: ofElement("electric"), hint: "Capture um bicho elétrico", target: "storm", reward: { capsule: 4 } }],
   "Camila": [
-    { id: "capela", title: "Flores da capela", ask: "Queria saber se as flores da capela já abriram. Passa lá para mim?", done: "Abriram? Que notícia boa! Obrigada.", visit: place("chapel"), reward: { juice: 1, capsule: 2 } },
+    { id: "capela", gear: "neck", title: "Flores da capela", ask: "Queria saber se as flores da capela já abriram. Passa lá para mim?", done: "Abriram? Que notícia boa! Obrigada.", visit: place("chapel"), reward: { juice: 1, capsule: 2 } },
     { id: "peixada", title: "Jantar de amigos", ask: "Vou fazer um jantar. Você pesca 3 peixes? Dá para pescar no píer e nos lagos.", done: "Vai ficar uma delícia! Leva isto.", bring: { fish: 3 }, reward: { juice: 2, wood: 10 } }],
   "Davi": [
-    { id: "corrida", title: "Corrida até o píer", ask: "Aposto que você não vai até a ponta do píer! Pode ir de jipe até a praia.", done: "Foi mesmo?! Você tem fôlego!", visit: { x: 0, z: PIER + 24, r: 9, name: "Ponta do píer" }, reward: { apple: 4, capsule: 1 } },
-    { id: "sombras", title: "Caça às Sombras", ask: "As Sombras me assustam quando corro à noite. Derrota 4 delas?", done: "Agora corro tranquilo. Valeu!", count: ["kill", 4, "Sombras"], survival: true, reward: { capsule: 3, juice: 2 }, xp: 6 }],
+    { id: "corrida", gear: "feet", title: "Corrida até o píer", ask: "Aposto que você não vai até a ponta do píer! Pode ir de jipe até a praia.", done: "Foi mesmo?! Você tem fôlego!", visit: { x: 0, z: PIER + 24, r: 9, name: "Ponta do píer" }, reward: { apple: 4, capsule: 1 } },
+    { id: "sombras", gear: "weapon", title: "Caça às Sombras", ask: "As Sombras me assustam quando corro à noite. Derrota 4 delas?", done: "Agora corro tranquilo. Valeu!", count: ["kill", 4, "Sombras"], survival: true, reward: { capsule: 3, juice: 2 }, xp: 6 }],
   "Lia": [
-    { id: "cuidado", title: "Carinho faz bem", ask: "Bicho feliz é bicho cuidado! Alimenta ou faz carinho nos seus 3 vezes.", done: "Dá para ver que eles te adoram!", count: ["care", 3, "cuidados"], hint: "Toque no retrato do bicho", reward: { apple: 3, juice: 1 }, xp: 3 },
-    { id: "dragao", title: "Um dragão de verdade", ask: "Você conseguiria um dragãozinho? Eu só queria ver um!", done: "Ele é lindo! Posso fazer carinho?", own: pet => DRAGONS.includes(pet.type), hint: "Capture um dragãozinho", target: "volcano", reward: { capsule: 5, juice: 2 }, xp: 5 }],
+    { id: "cuidado", title: "Carinho faz bem", ask: "Bicho feliz é bicho cuidado! Alimenta ou faz carinho nos seus 3 vezes.", done: "Dá para ver que eles te adoram!", count: ["care", 3, "cuidados"], hint: "Na Mochila 🎒, toque em Ver e trocar", reward: { apple: 3, juice: 1 }, xp: 3 },
+    { id: "dragao", gear: "ring", title: "Um dragão de verdade", ask: "Você conseguiria um dragãozinho? Eu só queria ver um!", done: "Ele é lindo! Posso fazer carinho?", own: pet => DRAGONS.includes(pet.type), hint: "Capture um dragãozinho", target: "volcano", reward: { capsule: 5, juice: 2 }, xp: 5 }],
   "Padeiro Zé": [
     { id: "forno", title: "Forno a lenha", ask: "Sem lenha não tem pão! Me arruma 10 madeiras?", done: "O forno está tinindo! Leva umas maçãs.", bring: { wood: 10 }, reward: { apple: 4, capsule: 1 } },
-    { id: "pedras", title: "Conserto do forno", ask: "O forno rachou. Preciso de 6 pedras. Quebre as cinzas, fora da cidade.", done: "Agora sim! Pão quentinho todo dia.", bring: { stone: 6 }, reward: { juice: 2, capsule: 2 } }],
+    { id: "pedras", gear: "head", title: "Conserto do forno", ask: "O forno rachou. Preciso de 6 pedras. Quebre as cinzas, fora da cidade.", done: "Agora sim! Pão quentinho todo dia.", bring: { stone: 6 }, reward: { juice: 2, capsule: 2 } }],
   "Clara": [
     { id: "enfermeira", title: "Visita ao hospital", ask: "Minha amiga Aurora é enfermeira. Manda um abraço meu? O hospital fica na rua leste.", done: "A Clara é um amor! Volte sempre que precisar.", talk: "Enfermeira Aurora", reward: { juice: 2 } },
     { id: "coruja", title: "Sementes novas", ask: "Quero ver a ilha mais verde. Traz 5 maçãs? Vou plantar as sementes.", done: "Daqui a pouco isto vira um pomar!", bring: { apple: 5 }, reward: { wood: 12, capsule: 2 } }],
   "Pescador Tião": [
     { id: "isca", title: "Dia de pescaria", ask: "Hoje os peixes fogem de mim. Pesca 2 para eu ver como se faz?", done: "Você leva jeito! Aprendi uma nova.", bring: { fish: 2 }, reward: { capsule: 2, apple: 2 } },
-    { id: "lago", title: "O Lago das Marés", ask: "Tem um lago enorme cheio de bicho nadando. Já foi lá conhecer?", done: "Bonito, né? É meu lugar secreto.", visit: place("lake"), reward: { fish: 3, capsule: 2 } }],
+    { id: "lago", gear: "feet", title: "O Lago das Marés", ask: "Tem um lago enorme cheio de bicho nadando. Já foi lá conhecer?", done: "Bonito, né? É meu lugar secreto.", visit: place("lake"), reward: { fish: 3, capsule: 2 } }],
   "Enfermeira Aurora": [
-    { id: "remedio", title: "Estoque de remédios", ask: "Meu estoque está no fim. Me traz 6 maçãs? Faço suco para os pacientes.", done: "Perfeito! Separei alguns sucos para vocês.", bring: { apple: 6 }, reward: { juice: 4 } }]
+    { id: "remedio", gear: "legs", title: "Estoque de remédios", ask: "Meu estoque está no fim. Me traz 6 maçãs? Faço suco para os pacientes.", done: "Perfeito! Separei alguns sucos para vocês.", bring: { apple: 6 }, reward: { juice: 4 } }]
 };
 const LIST = Object.entries(QUESTS).flatMap(([giver, list]) => list.map(q => ({ ...q, giver })));
 const icon = key => key === "wood" ? "🪵" : ITEMS[key].icon;
 const itemName = key => (key === "wood" ? "madeira" : ITEMS[key].name.toLowerCase());
-const rewardText = q => [...Object.entries(q.reward).map(([k, n]) => `+${n} ${icon(k)}`), q.xp && `+${q.xp} ⭐`].filter(Boolean).join("  ");
+const rewardText = q => [...Object.entries(q.reward).map(([k, n]) => `+${n} ${icon(k)}`), `+${COINS} 🪙`, q.gear && `+${SLOTS[q.gear].icon} ${SLOTS[q.gear].name}`, q.xp && `+${q.xp} ⭐`].filter(Boolean).join("  ");
 
 export class Quests {
   constructor(game) {
@@ -127,7 +130,7 @@ export class Quests {
   // ---------- Conversa ----------
   nearby() {
     const { game } = this, person = game.nearest(game.life.people.filter(p => p.root.visible));
-    return person && game.distance(person.root.position) < (person.nurse ? 4 : TALK) && Math.abs(person.root.position.y - game.player.y) < 1.5
+    return person && game.distance(person.root.position) < (person.nurse || person.service ? 4 : TALK) && Math.abs(person.root.position.y - game.player.y) < 1.5
       && !game.world.wallBetween(game.player, person.root.position, 1.6) ? person : null;
   }
   talk(person) {
@@ -158,7 +161,9 @@ export class Quests {
   finish(q) {
     const { game } = this;
     for (const [k, n] of Object.entries(q.bring ?? {})) k === "wood" ? game.addWood(-n) : game.items[k] -= n;
-    for (const [k, n] of Object.entries(q.reward)) k === "wood" ? game.addWood(n) : game.items[k] += n;
+    for (const [k, n] of Object.entries(q.reward)) game.bag.reward(k, n);
+    game.bag.pay(COINS);
+    if (q.gear) game.gear.add(game.gear.make(game.state.level, { slot: q.gear }));
     if (q.xp && game.squad.pet) game.squad.train(game.squad.pet, q.xp);
     game.gainXp(12);
     delete this.save.active[q.id];
@@ -197,6 +202,7 @@ export class Quests {
   action() {
     if (this.person) return { icon: "💬", label: this.primary[1], run: () => this.press(this.primary[0]) };
     const person = this.nearby();
+    if (person?.service) return { ...SERVICES[person.service], label: `${SERVICES[person.service].title}: ${person.name}`, run: () => this.game.store.show(person.service) };
     return person && { icon: "💬", label: `Falar com ${person.name}`, run: () => this.talk(person) };
   }
 

@@ -1,5 +1,10 @@
-CONRADWORLD PWA — PROTÓTIPO 1.5
+CONRADWORLD PWA — PROTÓTIPO 1.6
 ================================
+
+NOVIDADES DA 1.6 — MAIS FLUIDEZ
+- O jogo desenha só o que está na tela, com folhas nas árvores de perto, e faz
+  bem menos contas por quadro. O visual continua praticamente o mesmo.
+- Se o aparelho não acompanhar, a qualidade diminui sozinha, aos poucos.
 
 NOVIDADES DA 1.5 — DESMAIAR FICOU MAIS SÉRIO
 - Quem desmaia perde um nível (no nível 1, perde só a experiência) e acorda no

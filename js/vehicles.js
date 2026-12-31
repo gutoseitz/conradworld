@@ -25,7 +25,8 @@ export class VehicleSystem {
 
   createJeep() {
     const RED = "#e8483c", DARK = "#2b333d", car = new THREE.Group();
-    const k = new Kit();
+    const k = new Kit(), seat = { layer: "solid" };
+    k.layer = "paint"; // lataria com brilho
     k.round(1.75, .3, 3.7, 0, .5, 0, DARK, .08);                    // chassi
     k.round(1.95, .5, 1.35, 0, .85, 1.2, RED, .12);                 // capô
     k.round(1.95, .5, .75, 0, .85, -1.5, RED, .1);                  // traseira
@@ -38,19 +39,19 @@ export class VehicleSystem {
       k.round(.22, .12, .05, s * .72, .92, -1.88, "#ff3b30", .02, { layer: "glow" });
       k.cylinder(.045, .045, 1.15, s * .82, 1.55, -1.05, DARK, 8);  // santantônio
       k.cylinder(.035, .035, .72, s * .82, 1.4, .53, DARK, 8, { rx: -.2 });
-      k.round(.55, .16, .6, s * .42, .76, -.38, "#4a3a31", .06);    // bancos
-      k.round(.55, .68, .15, s * .42, 1.1, -.76, "#4a3a31", .06, { rx: -.12 });
+      k.round(.55, .16, .6, s * .42, .76, -.38, "#4a3a31", .06, seat);    // bancos
+      k.round(.55, .68, .15, s * .42, 1.1, -.76, "#4a3a31", .06, { rx: -.12, ...seat });
       k.round(.07, .16, .2, s * 1.03, 1.18, .55, DARK, .03);        // retrovisores
     }
     k.cylinder(.045, .045, 1.68, 0, 2.12, -1.05, DARK, 8, { rz: Math.PI / 2 });
     k.cylinder(.035, .035, 1.68, 0, 1.75, .46, DARK, 8, { rz: Math.PI / 2 });
     k.round(1.75, .28, .16, 0, 1.03, .5, DARK, .05);                // painel
     for (let i = -2; i <= 2; i++) k.round(.08, .26, .04, i * .16, .87, 1.875, DARK, .015);
-    k.round(1.95, .18, .2, 0, .52, 1.95, "#aeb8c2", .07);
-    k.round(1.95, .18, .2, 0, .52, -1.95, "#aeb8c2", .07);
+    k.round(1.95, .18, .2, 0, .52, 1.95, "#aeb8c2", .07, { layer: "metal" });
+    k.round(1.95, .18, .2, 0, .52, -1.95, "#aeb8c2", .07, { layer: "metal" });
     k.round(.55, .17, .03, 0, .72, -1.89, "#f4f5f7", .012);
-    k.cylinder(.4, .4, .22, 0, 1.12, -1.98, "#1c2127", 18, { rx: Math.PI / 2 }); // estepe
-    k.cylinder(.2, .2, .24, 0, 1.12, -1.98, "#d6dce2", 12, { rx: Math.PI / 2 });
+    k.cylinder(.4, .4, .22, 0, 1.12, -1.98, "#1c2127", 18, { rx: Math.PI / 2, ...seat }); // estepe
+    k.cylinder(.2, .2, .24, 0, 1.12, -1.98, "#d6dce2", 12, { rx: Math.PI / 2, layer: "metal" });
     car.add(k.build());
 
     const steering = new THREE.Mesh(new THREE.TorusGeometry(.19, .028, 8, 20), new THREE.MeshStandardMaterial({ color: "#1c2127" }));
@@ -66,7 +67,7 @@ export class VehicleSystem {
       const w = new Kit();
       const side = { rz: Math.PI / 2 };
       w.cylinder(.43, .43, .32, 0, 0, 0, "#1c2127", 20, side);
-      w.cylinder(.25, .25, .34, 0, 0, 0, "#d6dce2", 14, side);
+      w.cylinder(.25, .25, .34, 0, 0, 0, "#d6dce2", 14, { ...side, layer: "metal" });
       w.cylinder(.09, .09, .37, 0, 0, 0, RED, 8, side);
       for (let i = 0; i < 5; i++) {
         const a = i / 5 * Math.PI * 2;

@@ -213,6 +213,8 @@ export class Gear {
   /** Desenha o boneco no lugar do mundo; chamado a cada quadro com a tela aberta. */
   draw(dt, width, height, renderer) {
     this.doll.update(dt, width, height);
+    this.doll.scene.environment = this.game.scene.environment;
+    this.doll.scene.environmentIntensity = .6;
     renderer.render(this.doll.scene, this.doll.camera);
   }
   details() {

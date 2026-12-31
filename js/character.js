@@ -394,7 +394,7 @@ export class Character {
       this.axe.visible = false;
       this.sword = joint(this.arms[0].elbow, 0, -.28, .01, k => {
         k.round(.05, .05, .26, 0, 0, 0, "#6b4428", .02).round(.3, .07, .07, 0, 0, .15, "#ffc93c", .025);
-        k.round(.035, .12, .8, 0, 0, .56, "#dfe9f2", .015).round(.045, .035, .76, 0, 0, .55, "#9fd8ff", .012);
+        k.round(.035, .12, .8, 0, 0, .56, "#dfe9f2", .015, { layer: "metal" }).round(.045, .035, .76, 0, 0, .55, "#9fd8ff", .012, { layer: "metal" });
         k.blob(.05, 0, 0, -.14, "#e8483c", { detail: 0 });
       });
       this.sword.visible = false;

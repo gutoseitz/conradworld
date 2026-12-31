@@ -10,6 +10,8 @@ import { Life } from "./life.js";
 import { Survival } from "./survival.js";
 import { inHospitalLot } from "./homes.js";
 import { POWERS } from "./skills.js";
+import { Graphics, LEVELS } from "./graphics.js";
+import { Meadow } from "./meadow.js";
 import { loadGame, saveGame, resetGame } from "./save.js";
 
 const mount = document.querySelector("#game-canvas");
@@ -19,7 +21,6 @@ scene.fog = new THREE.Fog("#cdeaf6", 90, 330);
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .25, 1000);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
@@ -43,9 +44,8 @@ const skyLight = new THREE.HemisphereLight("#d6efff", "#b9c39a", 2.2);
 scene.add(skyLight);
 const sun = new THREE.DirectionalLight("#ffedc9", 2.9);
 const SUN_OFFSET = new THREE.Vector3(-.5, .72, .42).normalize().multiplyScalar(90);
-const SHADOW_SIZE = 45, SHADOW_MAP = 2048;
+const SHADOW_SIZE = 45;
 sun.castShadow = true;
-sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
 sun.shadow.camera.left = sun.shadow.camera.bottom = -SHADOW_SIZE;
 sun.shadow.camera.right = sun.shadow.camera.top = SHADOW_SIZE;
 sun.shadow.camera.near = 10; sun.shadow.camera.far = 190;
@@ -56,7 +56,7 @@ scene.add(sun, sun.target);
 const sunRight = new THREE.Vector3(0, 1, 0).cross(SUN_OFFSET).normalize();
 const sunUp = SUN_OFFSET.clone().cross(sunRight).normalize();
 function moveSun(center) {
-  const texel = SHADOW_SIZE * 2 / SHADOW_MAP;
+  const texel = SHADOW_SIZE * 2 / sun.shadow.mapSize.x;
   const a = Math.round(center.dot(sunRight) / texel) * texel - center.dot(sunRight);
   const b = Math.round(center.dot(sunUp) / texel) * texel - center.dot(sunUp);
   sun.target.position.copy(center).addScaledVector(sunRight, a).addScaledVector(sunUp, b);
@@ -64,6 +64,16 @@ function moveSun(center) {
 }
 
 const world = new World(scene);
+let pixelRatio = 1, frames = 0, frameTime = 0;
+const graphics = new Graphics({ renderer, scene, sun, resized(max) {
+  pixelRatio = Math.min(devicePixelRatio, max);
+  frames = frameTime = 0;
+  renderer.setPixelRatio(pixelRatio);
+} });
+graphics.houses = world.houseMaterials;
+graphics.shine();
+sun.intensity = 2.9 * graphics.level.sun;
+skyLight.intensity = 2.2 * graphics.level.sky;
 const saveData = loadGame();
 let wood = saveData.wood ?? 12;
 if (!Object.hasOwn(CHARACTERS, saveData.character ?? "")) saveData.character = "carlo";
@@ -129,8 +139,9 @@ function showPanel(id) {
 }
 const survival = new Survival({
   scene, world, controller, vehicles, building, life, woodcutting, saveData, toast, addWood, persist,
-  lights: { sun, sky: skyLight }, getWood: () => wood, playing: () => playing
+  graphics, lights: { sun, sky: skyLight }, getWood: () => wood, playing: () => playing
 });
+const meadow = new Meadow(scene, world, building, graphics);
 woodcutting.hasSword = () => !!survival.gear.worn.weapon;
 if (survival.state.stats.wood || survival.state.day > 1) $("#play-button").textContent = `CONTINUAR SOBREVIVÊNCIA · DIA ${survival.state.day}`;
 function play(survive) {
@@ -265,6 +276,21 @@ $("#vehicle-button").addEventListener("click", () => {
   toast(driving ? "Você entrou no jipe! Dirija com WASD ou o joystick." : "Você saiu do jipe.");
 });
 $("#jump-button").addEventListener("pointerdown", e => { e.preventDefault(); controller.jump(); });
+$("#graphics").innerHTML = Object.entries(LEVELS).map(([id, { name }]) => `<button data-graphics="${id}">${name}</button>`).join("");
+function showGraphics() {
+  document.querySelectorAll("[data-graphics]").forEach(b => {
+    b.classList.toggle("selected", b.dataset.graphics === graphics.id);
+    b.setAttribute("aria-pressed", b.dataset.graphics === graphics.id);
+  });
+}
+$("#graphics").addEventListener("click", e => {
+  const id = e.target.closest("button")?.dataset.graphics;
+  if (!id || id === graphics.id) return;
+  graphics.set(id);
+  showGraphics();
+  toast(`🎨 Gráficos: ${LEVELS[id].name}`);
+});
+showGraphics();
 $("#reset-button").addEventListener("click", () => {
   if (confirm("Apagar construções e progresso salvo neste navegador?")) {
     resetting = true; // evita salvar de novo ao recarregar
@@ -295,7 +321,6 @@ zone.addEventListener("pointerup", stopJoy);
 zone.addEventListener("pointercancel", stopJoy);
 
 // Resolução adaptativa: em aparelhos lentos reduz os pixels para manter a fluidez.
-let pixelRatio = renderer.getPixelRatio(), frames = 0, frameTime = 0;
 function adaptQuality(ms) {
   if (ms > 250 || !document.hasFocus()) return; // janela em segundo plano não conta
   frames++; frameTime += ms;
@@ -318,6 +343,8 @@ function animate(now) {
   lastTime = now;
   if (choosing) {
     chooser.update(dt, viewWidth, viewHeight, $("#character-list").getBoundingClientRect(), viewHeight > viewWidth ? 2 : Object.keys(CHARACTERS).length);
+    chooser.scene.environment = scene.environment;
+    chooser.scene.environmentIntensity = .5;
     renderer.render(chooser.scene, chooser.camera);
     return;
   }
@@ -350,7 +377,8 @@ function animate(now) {
   }
   life.update(dt, playing, camera);
   if (playing) survival.wilds.render(camera);
-  world.update(dt, camera);
+  if (playing) meadow.update(dt, player.position);
+  world.update(dt, camera, !!graphics.level.surface);
   saveClock += dt;
   if (saveClock > 5) { persist(); saveClock = 0; }
   if (playing && survival.gear.open) survival.gear.draw(dt, viewWidth, viewHeight, renderer);

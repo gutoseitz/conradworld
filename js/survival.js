@@ -767,9 +767,11 @@ export class Survival {
     const goal = !this.enabled ? 0 : this.kingFight() ? 1 : smoothstep(t, NIGHT_AT - .05, NIGHT_AT + .03) * (1 - smoothstep(t, .96, 1));
     this.darkness = damp(this.darkness, goal, 2, dt);
     const k = this.darkness, { sun, sky } = this.lights;
-    sun.intensity = 2.9 - 2.25 * k;
+    const { level } = this.graphics;
+    this.graphics.setNight(k);
+    sun.intensity = (2.9 - 2.25 * k) * level.sun;
     sun.color.set("#ffedc9").lerp(new THREE.Color("#8fa8ff"), k);
-    sky.intensity = 2.2 - 1.5 * k;
+    sky.intensity = (2.2 - 1.5 * k) * THREE.MathUtils.lerp(level.sky, 1, k); // à noite não há reflexo para ajudar
     sky.color.set("#d6efff").lerp(new THREE.Color("#5870c8"), k);
     this.scene.fog.color.set("#cdeaf6").lerp(new THREE.Color("#141d3f"), k);
     this.world.setNight(k);

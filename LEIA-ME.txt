@@ -1,5 +1,10 @@
-CONRADWORLD PWA — PROTÓTIPO 1.4
+CONRADWORLD PWA — PROTÓTIPO 1.5
 ================================
+
+NOVIDADES DA 1.5 — DESMAIAR FICOU MAIS SÉRIO
+- Quem desmaia perde um nível (no nível 1, perde só a experiência) e acorda no
+  hospital na manhã do dia seguinte. A noite pulada assim não conta para a
+  missão de sobreviver a uma noite.
 
 NOVIDADES DA 1.4 — GRÁFICOS MAIS REALISTAS
 - Texturas com relevo nas ruas, prédios, casas, interiores, construções, grama,

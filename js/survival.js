@@ -541,8 +541,28 @@ export class Survival {
     if (this.companion) this.effects.burst(this.companion.root.position, "#8ff0c4", 12, 1.2);
     this.changed();
   }
+  /** Desmaiar custa um nível; no nível 1, só a experiência. A barra continua na mesma altura. */
+  loseLevel() {
+    const s = this.state, before = s.level;
+    if (before === 1) { const had = s.xp > 0; s.xp = 0; return had ? "Perdeu a experiência" : ""; }
+    const filled = before >= TOP_LEVEL ? 0 : s.xp / playerXp(before);
+    s.level--;
+    s.xp = Math.floor(filled * playerXp(s.level));
+    s.mp = Math.min(this.maxMp, s.mp);
+    this.wilds.reroll(); // os bichos longe daqui acompanham o nível novo
+    return `Voltou para o nível ${s.level}`;
+  }
   faint() {
-    const s = this.state, lost = Math.floor(this.getWood() * .3);
+    const s = this.state, lost = Math.floor(this.getWood() * .3), penalty = this.loseLevel();
+    // Escurece, o resto do dia passa e ele acorda no hospital na manhã seguinte.
+    const night = this.$("sleep");
+    night.style.transition = "none"; // escuro na hora, para não mostrar a mudança de lugar
+    night.classList.add("show");
+    setTimeout(() => { night.style.transition = ""; night.classList.remove("show"); }, 900);
+    s.day++;
+    s.time = .03;
+    this.wasNight = this.isNight();
+    this.safe = 3;
     s.hp = 70;
     s.hunger = Math.max(50, s.hunger);
     this.addWood(-lost);
@@ -554,7 +574,7 @@ export class Survival {
     this.controller.yaw = facing;
     this.controller.velocity.set(0, 0, 0);
     this.spawnClock = -8;
-    this.banner("Você desmaiou…", `A enfermeira Aurora cuidou de você no hospital${lost ? ` e perdeu ${lost} de madeira` : ""}`);
+    this.banner(`☀️ Dia ${s.day}: você acordou no hospital`, ["Você desmaiou", penalty, lost && `Perdeu ${lost} de madeira`].filter(Boolean).join(" · "));
     this.changed();
   }
   removeEnemy(enemy) {

@@ -1,6 +1,6 @@
 // Casas dos moradores e hospital: dá para entrar. Paredes, portas, móveis e colisão.
 import * as THREE from "three";
-import { Kit } from "./kit.js";
+import { Kit, SURFACE } from "./kit.js";
 
 const OWNERS = ["Dona Lurdes", "Seu Antônio", "Bia", "Rafa", "Camila", "Davi", "Lia", "Padeiro Zé", "Clara", "Pescador Tião"];
 /** Terreno do hospital: nada nasce nem é construído aqui. */
@@ -22,15 +22,16 @@ function plan(world, x, z, ry, y) {
 /** Quatro paredes com o vão da porta no meio da frente. Devolve os ajudantes da planta. */
 function shell(world, { x, z, ry, y, W, D, H, gap, wall, floorColor, roofTop }) {
   const k = world.kit, p = plan(world, x, z, ry, y), T = .2, side = (W - gap) / 2, DOOR = 2.35;
-  const wallBox = (u, v, w, d) => { k.box(w, H, d, u, H / 2, v, wall); p.solid(u, v, w, d, 0, H); };
-  k.at(x, y, z, ry).box(W + .16, .2, D + .16, 0, .09, 0, "#8d979f", { layer: "flat" }).box(W - T, .04, D - T, 0, .19, 0, floorColor, { layer: "flat" });
+  const plaster = { surface: SURFACE.plaster };
+  const wallBox = (u, v, w, d) => { k.box(w, H, d, u, H / 2, v, wall, plaster); p.solid(u, v, w, d, 0, H); };
+  k.at(x, y, z, ry).box(W + .16, .2, D + .16, 0, .09, 0, "#8d979f", { layer: "flat" }).box(W - T, .04, D - T, 0, .19, 0, floorColor, { layer: "flat", surface: floorColor === "#d8ebe6" ? SURFACE.slabs : SURFACE.boards });
   wallBox(0, -D / 2 + T / 2, W, T);
   for (const s of [-1, 1]) {
     wallBox(s * (W / 2 - T / 2), 0, T, D - T * 2);
     wallBox(s * (gap / 2 + side / 2), D / 2 - T / 2, side, T);
     k.box(.1, DOOR, T + .1, s * (gap / 2 + .03), DOOR / 2, D / 2 - T / 2, "#ffffff", { layer: "flat" });
   }
-  k.box(gap, H - DOOR, T, 0, (H + DOOR) / 2, D / 2 - T / 2, wall).box(gap + .2, .1, T + .1, 0, DOOR, D / 2 - T / 2, "#ffffff", { layer: "flat" });
+  k.box(gap, H - DOOR, T, 0, (H + DOOR) / 2, D / 2 - T / 2, wall, plaster).box(gap + .2, .1, T + .1, 0, DOOR, D / 2 - T / 2, "#ffffff", { layer: "flat" });
   p.solid(0, D / 2 - T / 2, gap, T, DOOR, H);
   p.solid(0, D / 2 - T / 2, gap, .1, 0, DOOR, { door: true }); // o jogador passa; as Sombras não
   p.solid(0, 0, W, D, H, roofTop);
@@ -45,7 +46,7 @@ function pane(world, face, dist, u, y, w, h) {
 }
 
 function bed(k, u, v, color) {
-  k.round(1.15, .28, 2, u, .36, v, "#a8703d", .04).round(1.05, .2, 1.9, u, .58, v, "#ffffff", .07).round(1.09, .16, 1.25, u, .66, v + .32, color, .06)
+  k.round(1.15, .28, 2, u, .36, v, "#a8703d", .04).round(1.05, .2, 1.9, u, .58, v, "#ffffff", .07).round(1.09, .16, 1.25, u, .66, v + .32, color, .06, { surface: SURFACE.fabric })
     .round(.72, .16, .36, u, .73, v - .7, "#fdf6e8", .06).round(1.15, .95, .1, u, .66, v - 1, "#8a5a30", .04);
 }
 function table(k, u, v, cloth) {
@@ -81,14 +82,16 @@ export function buildHouse(world, x, z, ry, wall, roof, index) {
   const { at, solid, area } = shell(world, { x, z, ry, y, W, D, H, gap: 1.2, wall, floorColor: index % 3 ? "#c08a52" : "#d9c3a0", roofTop: H + 1.6 });
   // Telhado, chaminé e varandinha
   const gable = new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, RH)]);
-  k.at(x, y, z, ry).add(new THREE.ExtrudeGeometry(gable, { depth: D, bevelEnabled: false }), wall, 0, H, -D / 2);
+  k.at(x, y, z, ry).add(new THREE.ExtrudeGeometry(gable, { depth: D, bevelEnabled: false }), wall, 0, H, -D / 2, { surface: SURFACE.plaster });
   const A = Math.atan2(RH, W / 2), L = Math.hypot(RH, W / 2) + .55;
-  for (const s of [-1, 1]) k.box(L, .2, D + 1, s * (Math.cos(A) * L / 2 + Math.sin(A) * .1), H + RH - Math.sin(A) * L / 2 + Math.cos(A) * .1, 0, roof, { rz: -s * A });
-  k.box(.3, .2, D + 1.04, 0, H + RH + .18, 0, new THREE.Color(roof).multiplyScalar(.75));
+  for (const s of [-1, 1]) k.box(L, .2, D + 1, s * (Math.cos(A) * L / 2 + Math.sin(A) * .1), H + RH - Math.sin(A) * L / 2 + Math.cos(A) * .1, 0, roof, { rz: -s * A, surface: SURFACE.tiles });
+  k.box(.3, .2, D + 1.04, 0, H + RH + .18, 0, new THREE.Color(roof).multiplyScalar(.75), { surface: SURFACE.concrete });
   k.box(.7, 1.6, .7, 1.7, H + 1.7, -1.2, "#a8604a").box(.86, .16, .86, 1.7, H + 2.55, -1.2, "#d5dade");
-  k.box(2.2, .16, 1.1, 0, .1, D / 2 + .55, "#c9ced2").box(2.3, .12, 1.3, 0, 2.7, D / 2 + .6, roof);
+  k.box(2.2, .16, 1.1, 0, .1, D / 2 + .55, "#c9ced2").box(2.3, .12, 1.3, 0, 2.7, D / 2 + .6, roof, { surface: SURFACE.concrete });
   for (const s of [-1, 1]) k.box(.1, 2.6, .1, s, 1.35, D / 2 + 1.1, "#ffffff");
   k.box(1.2, .06, 2.4, 0, .02, D / 2 + 2, "#d9c9a5", { layer: "flat" });
+  const [px, pz] = at(0, D / 2 + 2);
+  world.clear(px, pz, 2.6, 2.6);
   for (const u of [-2.1, 2.1]) {
     pane(world, 0, D / 2, u, 1.75, 1.1, 1.15);
     k.box(1.3, .24, .3, u, .98, D / 2 + .2, "#8a5a3c");
@@ -99,7 +102,7 @@ export function buildHouse(world, x, z, ry, wall, roof, index) {
   k.cylinder(.42, .42, .1, 0, H + .8, D / 2 + .02, "#ffffff", 18, { rx: Math.PI / 2 }).cylinder(.32, .32, .12, 0, H + .8, D / 2 + .03, "#7cc4e6", 18, { rx: Math.PI / 2, layer: "glass" });
 
   // Por dentro: cama num canto, cozinha no outro, mesa, tapete e o móvel especial
-  k.round(2.3, .03, 1.7, 0, .225, .35, cloth, .01, { layer: "flat" }).round(1.8, .035, 1.2, 0, .228, .35, "#fbf7ee", .01, { layer: "flat" });
+  k.round(2.3, .03, 1.7, 0, .225, .35, cloth, .01, { layer: "flat", surface: SURFACE.fabric }).round(1.8, .035, 1.2, 0, .228, .35, "#fbf7ee", .01, { layer: "flat", surface: SURFACE.fabric });
   bed(k, m * 2.35, -1.55, cloth);
   solid(m * 2.35, -1.55, 1.15, 2, 0, .8);
   const [bx, bz] = at(m * 2.35, -1.55);
@@ -149,7 +152,7 @@ export function buildHospital(world) {
   const cross = (u, cy, v, size, turn = 0) => k.box(size, size * .34, .08, u, cy, v, GREEN, { ry: turn, ...glow }).box(size * .34, size, .08, u, cy, v, GREEN, { ry: turn, ...glow });
 
   // Fachada e telhado
-  k.at(x, y, z, ry).box(W + .3, .3, D + .3, 0, H + .15, 0, "#e3ecec");
+  k.at(x, y, z, ry).box(W + .3, .3, D + .3, 0, H + .15, 0, "#e3ecec", { surface: SURFACE.concrete });
   for (const s of [-1, 1]) k.box(W + .3, .5, .2, 0, H + .5, s * (D / 2 + .05), GREEN).box(.2, .5, D + .3, s * (W / 2 + .05), H + .5, 0, GREEN);
   k.box(W + .06, .35, .06, 0, .5, D / 2 + .02, GREEN, flat);
   k.round(4, .2, 1.8, 0, 2.75, D / 2 + .9, GREEN, .06);
@@ -157,6 +160,8 @@ export function buildHospital(world) {
   k.box(1.9, 1.9, .3, 0, H + 1.8, D / 2 - .4, white).box(.2, .6, .2, 0, H + .7, D / 2 - .4, "#8d979f");
   for (const s of [-1, 1]) cross(0, H + 1.8, D / 2 - .4 + s * .15, 1.4);
   k.box(4, .06, 6, 0, .03, D / 2 + 3, "#c9ced2", flat);
+  const [ex, ez] = at(0, D / 2 + 3);
+  world.clear(ex, ez, 4.1, 6.1);
   const [sx, sz] = at(3.9, D / 2 + .1);
   const signs = [world.sign("HOSPITAL", GREEN, "#ffffff", 3.6, .62, new THREE.Vector3(sx, y + 3.02, sz), ry)];
   const [tx, tz] = at(-3.9, D / 2 + .1);

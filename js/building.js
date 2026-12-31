@@ -1,6 +1,7 @@
 // Construção: peças de casa, móveis, casas prontas e demolição.
 import * as THREE from "three";
-import { Kit, MATERIALS, addTree } from "./kit.js";
+import { Kit, MATERIALS, SURFACE, addTree } from "./kit.js";
+import { withSurface } from "./graphics.js";
 import { moveDoors, inHospitalLot } from "./homes.js";
 
 const WALL_H = 2.5, STAIR_H = 2.5, ROOF_STEP = .6;
@@ -63,23 +64,23 @@ export const CATALOG = { ...HOUSES, ...PIECES };
 
 // ---------- Modelos ----------
 function drawPiece(kit, type) {
-  const glow = { layer: "glow" }, trim = { layer: "flat" }, WOOD = "#a8703d", white = "#ffffff";
+  const plaster = { surface: SURFACE.plaster }, glow = { layer: "glow" }, trim = { layer: "flat" }, WOOD = "#a8703d", white = "#ffffff";
   if (type === "tree") addTree(kit, 0, 0, 0, 1);
   else if (type === "floor" || type === "slab") { // o térreo tem alicerce; o andar de cima não
     if (type === "floor") kit.box(2, 1.3, 2, 0, -.56, 0, "#a3a9ad");
     else kit.box(2, .1, 2, 0, .05, 0, "#d9cbb3");
     for (let i = 0; i < 5; i++) kit.box(2, .11, .385, 0, .145, -.8 + i * .4, i % 2 ? "#c08a52" : "#b57f49");
   } else if (type === "wall") {
-    kit.box(2, WALL_H, .2, 0, WALL_H / 2, 0, white).box(2.02, .22, .25, 0, .11, 0, "#b9bfc4", trim).box(2.02, .1, .25, 0, WALL_H - .05, 0, "#e3e3e3", trim);
+    kit.box(2, WALL_H, .2, 0, WALL_H / 2, 0, white, plaster).box(2.02, .22, .25, 0, .11, 0, "#b9bfc4", trim).box(2.02, .1, .25, 0, WALL_H - .05, 0, "#e3e3e3", trim);
   } else if (type === "window") {
-    kit.box(2, .95, .2, 0, .475, 0, white).box(2, .45, .2, 0, 2.275, 0, white);
-    for (const s of [-1, 1]) kit.box(.45, 1.1, .2, s * .775, 1.5, 0, white).box(.07, 1.1, .28, s * .55, 1.5, 0, "#c99a66", trim);
+    kit.box(2, .95, .2, 0, .475, 0, white, plaster).box(2, .45, .2, 0, 2.275, 0, white, plaster);
+    for (const s of [-1, 1]) kit.box(.45, 1.1, .2, s * .775, 1.5, 0, white, plaster).box(.07, 1.1, .28, s * .55, 1.5, 0, "#c99a66", trim);
     kit.box(2.02, .22, .25, 0, .11, 0, "#b9bfc4", trim).box(2.02, .1, .25, 0, WALL_H - .05, 0, "#e3e3e3", trim);
     kit.box(1.3, .09, .4, 0, .95, 0, "#c99a66", trim).box(1.17, .08, .28, 0, 2.04, 0, "#c99a66", trim).box(.05, 1.1, .1, 0, 1.5, 0, "#c99a66", trim).box(1.1, .05, .1, 0, 1.5, 0, "#c99a66", trim);
     kit.box(1.1, 1.1, .03, 0, 1.5, 0, "#9ad8f0", { layer: "glass" });
   } else if (type === "door") {
-    for (const s of [-1, 1]) kit.box(.42, WALL_H, .2, s * .79, WALL_H / 2, 0, white).box(.08, 2.15, .28, s * .56, 1.075, 0, "#c99a66", trim).box(.42, .22, .25, s * .8, .11, 0, "#b9bfc4", trim);
-    kit.box(1.2, .35, .2, 0, 2.325, 0, white).box(1.2, .08, .28, 0, 2.15, 0, "#c99a66", trim).box(2.02, .1, .25, 0, WALL_H - .05, 0, "#e3e3e3", trim);
+    for (const s of [-1, 1]) kit.box(.42, WALL_H, .2, s * .79, WALL_H / 2, 0, white, plaster).box(.08, 2.15, .28, s * .56, 1.075, 0, "#c99a66", trim).box(.42, .22, .25, s * .8, .11, 0, "#b9bfc4", trim);
+    kit.box(1.2, .35, .2, 0, 2.325, 0, white, plaster).box(1.2, .08, .28, 0, 2.15, 0, "#c99a66", trim).box(2.02, .1, .25, 0, WALL_H - .05, 0, "#e3e3e3", trim);
   } else if (type === "leaf") { // folha da porta, com a dobradiça em x = 0
     kit.box(1.03, 1.9, .08, .515, 1.15, 0, "#9c5f33").box(.78, .65, .1, .515, 1.65, 0, "#b2723f").box(.78, .7, .1, .515, .75, 0, "#b2723f").blob(.06, .92, 1.15, .07, "#ffd23f").blob(.06, .92, 1.15, -.07, "#ffd23f");
   } else if (type === "stairs") {
@@ -128,7 +129,7 @@ export class BuildingSystem {
     this.materials = world.houseMaterials;
     this.templates = {};
     for (const type of [...Object.keys(PIECES), "leaf", "slab"]) if (type !== "roof") {
-      const kit = new Kit();
+      const kit = Object.assign(new Kit(), { auto: true, leafy: type === "tree" });
       drawPiece(kit, type);
       const group = kit.build();
       group.children.forEach(mesh => {
@@ -140,6 +141,7 @@ export class BuildingSystem {
     this.instances = {};
     this.roofMaterial = this.materials.solid.clone();
     this.roofMaterial.onBeforeCompile = this.materials.solid.onBeforeCompile;
+    withSurface(this.roofMaterial, { ready: true });
     this.roofMaterial.side = THREE.DoubleSide;
     this.roofs = new Map();
 
@@ -476,6 +478,7 @@ export class BuildingSystem {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute("surface", new THREE.BufferAttribute(new Float32Array(positions.length / 3).fill(SURFACE.tiles), 1));
     geometry.computeVertexNormals();
     this.roofMesh = new THREE.Mesh(geometry, this.roofMaterial);
     this.roofMesh.castShadow = this.roofMesh.receiveShadow = true;

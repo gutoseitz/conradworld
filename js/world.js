@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { Kit, MATERIALS, addTree } from "./kit.js";
+import { SURFACE, surfaceShader, withSurface } from "./graphics.js";
 import { buildHouse, buildHospital, inHospitalLot } from "./homes.js";
 
 export const SEA = -.9;
 const PI = Math.PI;
+const FLOORS = { "#4d5662": SURFACE.asphalt, "#c9ced2": SURFACE.slabs, "#6cbf4f": SURFACE.grass }; // textura de cada piso, pela cor
 const HILLS = [[52, -52, 20, 9], [-54, -50, 19, 7], [-52, 53, 21, 8], [53, 52, 18, 6], [-80, -60, 18, 10], [-60, 82, 16, 6], [62, 84, 16, 7], [30, -92, 15, 5],
   [-122, -82, 27, 15], [-70, 138, 20, 8], [140, 40, 17, 7], [60, -138, 18, 7], [-150, -14, 16, 6]];
 export const LAKES = [{ x: -90, z: 24, r: 13 }, { x: 106, z: 86, r: 18 }];
@@ -18,6 +20,8 @@ export const ZONES = {
 };
 /** Lotes livres para construir: centro de cada um. */
 export const LOTS = [80, 94, 108, 122, 136, 150].flatMap(x => [[x, 16], [x, -16]]);
+/** Desenho do cenário: a cor escolhe a textura. leafy: com folhas. */
+const scenery = (leafy = false) => Object.assign(new Kit(), { auto: true, leafy });
 const smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
 let seed = 7;
@@ -30,7 +34,9 @@ export class World {
     this.focusDepth = { value: 0 };
     this.trees = [];    // árvores que podem ser cortadas
     this.floors = [];   // pisos planos: ruas, calçadas, píer
-    this.kit = new Kit();
+    this.kit = scenery();
+    this.shrubs = scenery(true); // arbustos
+    this.bare = [];     // caminhos onde não nasce grama
     this.groves = new Map(); // árvores e pedras, que podem ser cortadas, separadas por região
     this.time = 0;
     this.group = new THREE.Group();
@@ -49,17 +55,18 @@ export class World {
     // Casas somem na frente da câmera e perdem o teto quando o jogador entra; as construídas usam os mesmos valores.
     this.houseView = { cone: { value: 1.6 }, hideAbove: { value: 1e5 } };
     this.houseMaterials = Object.fromEntries(Object.keys(MATERIALS).map(name => [name, this.createSeeThrough(MATERIALS[name], this.houseView)]));
+    for (const name of ["solid", "flat"]) withSurface(this.houseMaterials[name], { ready: true });
     const cityKit = this.kit;
-    this.kit = new Kit();
+    this.kit = scenery();
     this.createSuburb();
     buildHospital(this);
     this.group.add(this.throughWalls(this.kit.build()));
     this.kit = cityKit;
     this.createNature();
     this.createLandmarks();
-    this.group.add(this.kit.build());
+    this.group.add(this.kit.build(), this.shrubs.build());
     // Uma malha por região: o que está fora da tela não é desenhado.
-    const seeThrough = this.createSeeThrough();
+    const seeThrough = withSurface(this.createSeeThrough(), { ready: true });
     for (const grove of this.groves.values()) {
       grove.mesh = grove.build().children[0];
       grove.mesh.material = seeThrough;
@@ -70,7 +77,7 @@ export class World {
   /** Região (quadrado de 80 m) onde a próxima árvore ou pedra será desenhada. */
   enterGrove(x, z) {
     const key = `${Math.round(x / 80)},${Math.round(z / 80)}`;
-    if (!this.groves.has(key)) this.groves.set(key, new Kit());
+    if (!this.groves.has(key)) this.groves.set(key, scenery(true));
     this.flora = this.groves.get(key);
   }
 
@@ -222,9 +229,11 @@ export class World {
     this.trees.push({ x, y, z, start, count: this.flora.vertices.solid - start, collider, kind, grove: this.flora });
   }
   floor(x1, x2, z1, z2, y, color) {
-    this.floors.push([x1, x2, z1, z2, y]);
-    this.kit.at().box(x2 - x1, .5, z2 - z1, (x1 + x2) / 2, y - .25, (z1 + z2) / 2, color, { layer: "flat" });
+    this.floors.push([x1, x2, z1, z2, y, color === "#6cbf4f"]); // o último diz se tem grama
+    this.kit.at().box(x2 - x1, .5, z2 - z1, (x1 + x2) / 2, y - .25, (z1 + z2) / 2, color, { layer: "flat", surface: FLOORS[color] ?? SURFACE.none });
   }
+  /** Retângulo sem grama. */
+  clear(x, z, w, d) { this.bare.push((px, pz) => Math.abs(px - x) < w / 2 && Math.abs(pz - z) < d / 2); }
   tree(x, z, s = 1, color = pick(["#3f9c4c", "#57ad4e", "#338a52", "#74b84a"])) {
     this.enterGrove(x, z);
     const y = this.groundAt(x, z);
@@ -234,8 +243,10 @@ export class World {
   }
   bush(x, z, s = 1) {
     const g = pick(["#3f9c4c", "#5cb052"]);
-    this.kit.at(x, this.groundAt(x, z), z, rnd() * 6)
-      .blob(.5 * s, 0, .3 * s, 0, g).blob(.38 * s, .42 * s, .22 * s, .1, g).blob(.35 * s, -.38 * s, .2 * s, .12, g);
+    const k = this.shrubs.at(x, this.groundAt(x, z), z, rnd() * 6);
+    for (const [r, bx, by, bz] of [[.5, 0, .3, 0], [.38, .42, .22, .1], [.35, -.38, .2, .12]]) {
+      k.blob(r * s, bx * s, by * s, bz, g).foliage(r * s * .96, bx * s, by * s, bz, g, Math.round(26 * r), .42 * s, x + r * 9);
+    }
   }
   flower(x, z) {
     const y = this.groundAt(x, z), c = pick(["#ff6b81", "#ffd23f", "#ffffff", "#b57bff", "#ff9d3c"]);
@@ -332,7 +343,7 @@ export class World {
 
   createTerrain() {
     const geometry = new THREE.PlaneGeometry(430, 430, 250, 250).rotateX(-PI / 2);
-    const pos = geometry.attributes.position, colors = [];
+    const pos = geometry.attributes.position, colors = [], sandy = [];
     const grass = new THREE.Color("#6cbf4f"), dark = new THREE.Color("#4ea548");
     const ash = new THREE.Color("#5b5250"), dry = new THREE.Color("#d9c95a");
     const { volcano, storm } = ZONES;
@@ -347,19 +358,21 @@ export class World {
       c.lerp(sand, 1 - smooth((d - 8) / 2.5));
       c.lerp(wet, 1 - smooth((d + .5) / 3));
       colors.push(c.r, c.g, c.b);
+      sandy.push(Math.max(1 - smooth((d - 8) / 2.5), smooth((volcano.r - Math.hypot(x - volcano.x, z - volcano.z)) / 9)));
     }
+    geometry.setAttribute("surface", new THREE.Float32BufferAttribute(sandy, 1));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    const mesh = new THREE.Mesh(geometry, withSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { terrain: true }));
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }
 
   createOcean() {
     this.oceanMaterial = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, night: { value: 0 } },
+      uniforms: { time: { value: 0 }, night: { value: 0 }, shine: { value: 0 } },
       vertexShader: "varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-      fragmentShader: `varying vec3 w; uniform float time; uniform float night;
+      fragmentShader: `varying vec3 w; uniform float time; uniform float night; uniform float shine;
         float shore(vec2 p){ float a = atan(p.y, p.x); return max(length(p) - 185. - 5.*sin(3.*a+.5) - 4.*sin(5.*a+1.3), ${LAKES.map(l => `${l.r.toFixed(1)} - distance(p, vec2(${l.x.toFixed(1)}, ${l.z.toFixed(1)}))`).reduce((a, b) => `max(${a}, ${b})`)}); }
         void main(){
           float d = shore(w.xz);
@@ -372,6 +385,20 @@ export class World {
           float foam = smoothstep(.9, .2, abs(edge - .2)) + smoothstep(.35, .0, abs(edge - 3.2)) * .45;
           c = mix(c, vec3(.96,1.,1.), clamp(foam, 0., 1.) * .85);
           c *= mix(vec3(1.), vec3(.13,.18,.36), night);
+          if (shine > .5) { // ondas pequenas, reflexo do céu e brilho do sol (ou da lua)
+            vec3 eye = cameraPosition - w;
+            float far = length(eye), calm = 1. / (1. + far * .035);
+            vec2 slope = vec2(cos(w.x*1.3 + w.z*.5 + time*1.6), cos(w.z*1.5 - w.x*.4 + time*1.3)) * .11
+              + vec2(cos(w.x*2.9 - w.z*1.7 - time*2.3), cos(w.z*3.3 + w.x*1.1 + time*2.)) * .07
+              + vec2(cos(w.x*6.1 + w.z*4.3 + time*3.1), cos(w.z*7.3 - w.x*3.7 - time*2.7)) * .05;
+            vec3 up = normalize(vec3(-slope.x * calm * 1.6, 1., -slope.y * calm * 1.6));
+            eye /= far;
+            vec3 back = reflect(-eye, up);
+            float edgeOn = .05 + .8 * pow(1. - max(dot(up, eye), 0.), 4.);
+            vec3 sky = mix(mix(vec3(.80,.92,.97), vec3(.22,.56,.90), pow(clamp(back.y, 0., 1.), .55)), mix(vec3(.08,.12,.25), vec3(.02,.03,.11), pow(clamp(back.y, 0., 1.), .5)), night);
+            c = mix(c * (1. + slope.x * calm * .9), sky, edgeOn * (1. - foam * .7));
+            c += mix(vec3(1., .93, .75), vec3(.55, .62, .8), night) * pow(max(dot(back, normalize(vec3(-.5, .72, .42))), 0.), 260.) * 1.6;
+          }
           c = mix(c, mix(vec3(.80,.92,.97), vec3(.08,.12,.25), night), smoothstep(110., 400., distance(w, cameraPosition)));
           gl_FragColor = vec4(c, 1.);
         }`
@@ -390,7 +417,7 @@ export class World {
       this.floor(-32, 32, s - 4, s + 4, .07, ROAD);
       this.floor(s - 4, s + 4, -32, 32, .08, ROAD);
     }
-    const flat = { layer: "flat" };
+    const flat = { layer: "flat", surface: SURFACE.asphalt }, curb = { layer: "flat", surface: SURFACE.concrete };
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       this.floor(Math.min(sx * 4, sx * 24), Math.max(sx * 4, sx * 24), Math.min(sz * 4, sz * 24), Math.max(sz * 4, sz * 24), .2, WALK);
       // calçada externa
@@ -401,7 +428,7 @@ export class World {
       // meio-fio
       this.kit.at();
       for (const v of [4.08, 23.92]) {
-        this.kit.box(20, .1, .16, sx * 14, .17, sz * v, CURB, flat).box(.16, .1, 20, sx * v, .17, sz * 14, CURB, flat);
+        this.kit.box(20, .1, .16, sx * 14, .17, sz * v, CURB, curb).box(.16, .1, 20, sx * v, .17, sz * 14, CURB, curb);
       }
     }
     // Faixas tracejadas e faixas de pedestre
@@ -449,12 +476,13 @@ export class World {
     const W = 6.8, D = 6.6, FH = 2.9, H = floors * FH + .4, k = this.kit;
     k.at(x, .2, z, ry);
     const tone = new THREE.Color(wall), dark = tone.clone().multiplyScalar(.72), white = "#fbf7ee";
-    k.box(W, H, D, 0, H / 2, 0, tone);
-    k.box(W + .14, .5, D + .14, 0, .25, 0, "#7c8791");
-    k.box(W + .16, .22, D + .16, 0, FH + .15, 0, white);
-    for (const s of [-1, 1]) k.box(.3, H - FH, .14, s * (W / 2 - .12), (H + FH) / 2, D / 2 + .03, dark);
+    const stone = { surface: SURFACE.concrete }, cloth = { surface: SURFACE.fabric };
+    k.box(W, H, D, 0, H / 2, 0, tone, { surface: floors % 2 ? SURFACE.brick : SURFACE.plaster });
+    k.box(W + .14, .5, D + .14, 0, .25, 0, "#7c8791", stone);
+    k.box(W + .16, .22, D + .16, 0, FH + .15, 0, white, stone);
+    for (const s of [-1, 1]) k.box(.3, H - FH, .14, s * (W / 2 - .12), (H + FH) / 2, D / 2 + .03, dark, stone);
     // platibanda
-    k.box(W + .4, .3, D + .4, 0, H + .1, 0, white);
+    k.box(W + .4, .3, D + .4, 0, H + .1, 0, white, stone);
     for (const s of [-1, 1]) {
       k.box(W + .3, .5, .22, 0, H + .45, s * (D / 2 + .03), dark).box(.22, .5, D + .3, s * (W / 2 + .03), H + .45, 0, dark);
     }
@@ -469,8 +497,8 @@ export class World {
     // toldo listrado
     for (let j = 0; j < 12; j++) {
       const u = -W / 2 + .35 + (j + .5) * (W - .7) / 12, c = j % 2 ? white : accent;
-      k.box((W - .7) / 12, .07, 1.25, u, 2.6, D / 2 + .58, c, { rx: .32 });
-      k.box((W - .7) / 12, .24, .05, u, 2.3, D / 2 + 1.17, c);
+      k.box((W - .7) / 12, .07, 1.25, u, 2.6, D / 2 + .58, c, { rx: .32, ...cloth });
+      k.box((W - .7) / 12, .24, .05, u, 2.3, D / 2 + 1.17, c, cloth);
     }
     k.box(4.4, .62, .14, 0, FH + .42, D / 2 + .1, accent);
     const out = D / 2 + .19;
@@ -494,13 +522,16 @@ export class World {
 
   createPark(x, z) {
     this.floor(x - 8, x + 8, z - 8, z + 8, .24, "#6cbf4f");
-    const PATH = "#e8d3a6", flat = { layer: "flat" }, k = this.kit;
-    k.at(x, .25, z).box(16, .03, 2, 0, 0, 0, PATH, flat).box(2, .036, 16, 0, 0, 0, PATH, flat)
-      .cylinder(4.1, 4.1, .04, 0, .004, 0, PATH, 32, flat);
+    const PATH = "#e8d3a6", flat = { layer: "flat" }, path = { layer: "flat", surface: SURFACE.sand }, stone = { surface: SURFACE.concrete }, k = this.kit;
+    k.at(x, .25, z).box(16, .03, 2, 0, 0, 0, PATH, path).box(2, .036, 16, 0, 0, 0, PATH, path)
+      .cylinder(4.1, 4.1, .04, 0, .004, 0, PATH, 32, path);
+    this.clear(x, z, 16.2, 2.3);
+    this.clear(x, z, 2.3, 16.2);
+    this.bare.push((px, pz) => Math.hypot(px - x, pz - z) < 4.25);
     // fonte
-    k.cylinder(2.3, 2.45, .55, 0, .27, 0, "#d5dade", 28).cylinder(2.05, 2.05, .06, 0, .55, 0, "#56c3e8", 28, flat);
-    k.cylinder(.3, .45, 1.4, 0, .9, 0, "#d5dade", 12).cylinder(1.05, .3, .35, 0, 1.6, 0, "#d5dade", 20);
-    k.cylinder(.92, .92, .05, 0, 1.77, 0, "#56c3e8", 20, flat).blob(.22, 0, 1.95, 0, "#d5dade");
+    k.cylinder(2.3, 2.45, .55, 0, .27, 0, "#d5dade", 28, stone).cylinder(2.05, 2.05, .06, 0, .55, 0, "#56c3e8", 28, { layer: "paint" });
+    k.cylinder(.3, .45, 1.4, 0, .9, 0, "#d5dade", 12, stone).cylinder(1.05, .3, .35, 0, 1.6, 0, "#d5dade", 20, stone);
+    k.cylinder(.92, .92, .05, 0, 1.77, 0, "#56c3e8", 20, { layer: "paint" }).blob(.22, 0, 1.95, 0, "#d5dade");
     this.pole(x, z, 2.4, .85);
     this.pole(x, z, 1, 2.1);
     this.fountain = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: "#dff6ff", size: .11, transparent: true, opacity: .85 }));
@@ -537,9 +568,12 @@ export class World {
   plant(x, z, draw) {
     if (!inHospitalLot(x, z)) return draw();
     const { kit, groves } = this, trees = this.trees.length, colliders = this.colliders.length;
-    this.kit = new Kit();
+    const { shrubs } = this;
+    this.kit = scenery();
+    this.shrubs = scenery(true);
     this.groves = new Map();
     draw();
+    this.shrubs = shrubs;
     Object.assign(this, { kit, groves });
     this.trees.length = trees;
     this.colliders.length = colliders;
@@ -606,7 +640,15 @@ export class World {
     this.flora.at(x, y - .1, z, rnd() * 6).cylinder(.15 * s, .22 * s, 1.2 * s, 0, .6 * s, 0, "#6b472f", 7);
     for (let i = 0; i < 4; i++) {
       this.flora.cylinder(0, (1.5 - i * .3) * s, 1.5 * s, 0, (1.6 + i * .85) * s, 0,
-        c.clone().lerp(new THREE.Color("#8fd07a"), i * .1), 8, { faceted: true, ry: i });
+        c.clone().lerp(new THREE.Color("#8fd07a"), i * .1), 8, { faceted: true, ry: i, surface: SURFACE.leaf });
+      // Galhos na borda de cada saia do pinheiro
+      const r = (1.5 - i * .3) * s, low = (.85 + i * .85) * s, count = 15 - i * 2, n = new THREE.Vector3();
+      for (let j = 0; j < count * 2; j++) {
+        const a = j / count * PI * 2 + i, k = j < count ? .9 : .52;
+        n.set(Math.cos(a), .55, Math.sin(a)).normalize();
+        this.flora.card((j < count ? .62 : .54) * s, Math.cos(a) * r * k, low + (1 - k) * 1.5 * s + .08 * s, Math.sin(a) * r * k, n, a * 3 + i,
+          c.clone().lerp(new THREE.Color("#a5dc86"), .12 + i * .1 + (j % 3) * .07));
+      }
     }
     this.registerTree(x, y, z, start, this.pole(x, z, .3 * s, y + 4 * s, y - 1));
   }
@@ -760,6 +802,7 @@ export class World {
       const s = Math.sign(z), flat = { layer: "flat" };
       k.at(x, .02, z).box(12, .04, .22, 0, 0, 6, "#f4f5f7", flat).box(12, .04, .22, 0, 0, -6, "#f4f5f7", flat).box(.22, .04, 12, 6, 0, 0, "#f4f5f7", flat).box(.22, .04, 12, -6, 0, 0, "#f4f5f7", flat);
       k.at(x, 0, z).box(1.6, .05, 4, 0, 0, -s * 8, "#d9c9a5", flat);
+      this.clear(x, z - s * 8, 1.7, 4.1);
       for (const a of [-6, 6]) for (const b of [-6, 6]) { k.box(.16, .7, .16, a, .35, b, "#e8503f"); this.pole(x + a, z + b, .1, .7); }
       k.at(x + 4.4, 0, z - s * 6.6).box(.1, 1.2, .1, 0, .6, 0, "#8a5a3c").box(1.5, .6, .08, 0, 1.3, 0, "#f7ead2");
       for (const f of [-1, 1]) this.sign(`LOTE ${i + 1}`, "#f7ead2", "#8a4a2a", 1.4, .5, new THREE.Vector3(x + 4.4, 1.3, z - s * 6.6 + f * .05), f > 0 ? 0 : PI);
@@ -776,6 +819,7 @@ export class World {
   createSeeThrough(base = MATERIALS.solid, view = { cone: { value: 1.6 }, hideAbove: { value: 1e5 } }) {
     const material = base.clone();
     material.onBeforeCompile = shader => {
+      surfaceShader(shader);
       Object.assign(shader.uniforms, { focusDepth: this.focusDepth, cone: view.cone, hideAbove: view.hideAbove });
       shader.vertexShader = "varying vec3 seeView; varying float seeY;\n" + shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
         seeView = -mvPosition.xyz;
@@ -801,8 +845,9 @@ export class World {
     this.houseMaterials.glass.emissiveIntensity = k * .75;
   }
 
-  update(dt, camera) {
+  update(dt, camera, shine = false) {
     this.time += dt;
+    this.oceanMaterial.uniforms.shine.value = shine ? 1 : 0;
     this.oceanMaterial.uniforms.time.value = this.time;
     this.clouds.rotation.y += dt * .004;
     this.sky.position.copy(camera.position);

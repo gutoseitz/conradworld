@@ -38,6 +38,7 @@ const DRAW = {
   } }
 };
 
+export const LEATHER = "#d9a877"; // cor das peças simples, as únicas que não são de metal
 /** Veste o personagem. colors: { lugar: [cor principal, cor do detalhe] }. A espada já faz parte do boneco. */
 export function dress(character, colors) {
   for (const piece of character.outfit ?? []) {
@@ -48,6 +49,7 @@ export function dress(character, colors) {
   const habit = !!character.habit, alien = !!character.root.getObjectByName("alien");
   for (const [slot, [main, trim]] of Object.entries(colors)) for (const part of DRAW[slot]?.on(character) ?? []) {
     const kit = new Kit();
+    if (main !== LEATHER) kit.layer = "metal";
     DRAW[slot].draw(kit, main, trim, alien, habit);
     const piece = kit.build();
     part.add(piece);

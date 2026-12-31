@@ -17,10 +17,10 @@ export class Woodcutting {
     this.falling = [];
     this.regrowClock = 0;
 
-    const stump = new Kit();
+    const stump = Object.assign(new Kit(), { auto: true });
     stump.cylinder(.24, .3, .34, 0, .17, 0, "#7a5136", 9).cylinder(.2, .2, .02, 0, .35, 0, "#e3bd86", 9);
     this.stump = stump.build();
-    const rubble = new Kit();
+    const rubble = Object.assign(new Kit(), { auto: true });
     rubble.blob(.13, .1, .05, 0, "#87929b", { detail: 0 }).blob(.1, -.15, .04, .1, "#98a2aa", { detail: 0 }).blob(.08, 0, .03, -.16, "#87929b", { detail: 0 });
     this.rubble = rubble.build();
 
@@ -52,10 +52,10 @@ export class Woodcutting {
   /** Transforma a árvore em um objeto solto, para poder balançar e cair. */
   detach(tree) {
     if (tree.mesh) return;
-    const source = tree.part.geometry, slice = name =>
-      new THREE.BufferAttribute(source.attributes[name].array.slice(tree.start * 3, (tree.start + tree.count) * 3), 3);
     const geometry = new THREE.BufferGeometry();
-    for (const name of ["position", "normal", "color"]) geometry.setAttribute(name, slice(name));
+    for (const [name, { array, itemSize }] of Object.entries(tree.part.geometry.attributes)) {
+      geometry.setAttribute(name, new THREE.BufferAttribute(array.slice(tree.start * itemSize, (tree.start + tree.count) * itemSize), itemSize));
+    }
     geometry.translate(-tree.x, -tree.y, -tree.z);
     this.setGeometry(tree, false);
     tree.mesh = new THREE.Mesh(geometry, tree.part.material);

@@ -1,5 +1,13 @@
-CONRADWORLD PWA — PROTÓTIPO 1.3
+CONRADWORLD PWA — PROTÓTIPO 1.4
 ================================
+
+NOVIDADES DA 1.4 — GRÁFICOS MAIS REALISTAS
+- Texturas com relevo nas ruas, prédios, casas, interiores, construções, grama,
+  areia, troncos e pedras. Vidros, armaduras e a lataria do jipe refletem o céu.
+- Grama em 3D que balança com o vento e abre passagem para quem anda.
+- Árvores e arbustos com folhas, e água com ondas, reflexo do céu e do sol.
+- Menu > Gráficos: Leve (como era antes), Médio e Alto. Cada aparelho guarda a
+  sua escolha. O celular começa no Médio e o computador no Alto.
 
 NOVIDADES DA 1.3 — ATALHOS, BARRA DE BATALHA E EQUIPAMENTOS
 - 5 atalhos embaixo da tela, um para cada bicho da bolsa: toque para chamar.
@@ -160,6 +168,8 @@ ARQUIVOS
 - js/fishing.js   animação da pesca
 - js/team.js      tela de troca de bichos
 - js/gear.js      equipamentos do personagem
+- js/meadow.js    grama em 3D
+- js/graphics.js  texturas, reflexos e níveis de gráficos
 - js/advanced.js  habilidades aprendidas por nível
 - js/doll.js      peças no corpo e boneco da tela de equipamentos
 - js/bag.js       espaço da mochila, cofre e moedas

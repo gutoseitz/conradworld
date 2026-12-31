@@ -7,13 +7,15 @@ export { SURFACE };
 const KEY = "conradworld-graphics"; // separado do progresso: cada aparelho tem o seu
 /**
  * ratio: nitidez máxima; shadow: tamanho do mapa de sombras; surface: 0 sem textura, 1 com, 2 com variação de longe.
+ * leaves: até quantos metros as copas têm folhas; shadowEvery: quadros entre uma sombra e outra.
+ * shiny: só vidro e metal refletem o céu (bem mais barato); senão, tudo recebe a luz dele.
  * grass: tufos por canteiro, folhas por tufo e até onde a grama 3D aparece.
  * sun, sky e env: força do sol, da luz do céu e dos reflexos.
  */
 export const LEVELS = {
-  low: { name: "Leve", ratio: 1.25, shadow: 1024, surface: 0, grass: null, sun: 1, sky: 1, env: 0, exposure: 1.05 },
-  medium: { name: "Médio", ratio: 1.6, shadow: 2048, surface: 1, grass: { tufts: 60, blades: 5, reach: 15 }, sun: 1.22, sky: .5, env: .55, exposure: 1.02 },
-  high: { name: "Alto", ratio: 2, shadow: 4096, surface: 2, grass: { tufts: 130, blades: 7, reach: 24 }, sun: 1.22, sky: .5, env: .55, exposure: 1.02 }
+  low: { name: "Leve", ratio: 1.25, shadow: 1024, surface: 0, grass: null, leaves: 0, shadowEvery: 2, sun: 1, sky: 1, env: 0, exposure: 1.05 },
+  medium: { name: "Médio", ratio: 1.6, shadow: 2048, surface: 1, grass: { tufts: 60, blades: 5, reach: 15 }, leaves: 42, shadowEvery: 2, shiny: true, sun: 1.22, sky: .95, env: .55, exposure: 1.02 },
+  high: { name: "Alto", ratio: 2, shadow: 4096, surface: 2, grass: { tufts: 130, blades: 7, reach: 24 }, leaves: 95, shadowEvery: 1, sun: 1.22, sky: .5, env: .55, exposure: 1.02 }
 };
 
 /** Metros que cada repetição da textura cobre, na ordem de SURFACE. */
@@ -143,22 +145,28 @@ export function surfaceShader(shader) {
   Object.assign(shader.uniforms, uniforms);
   shader.vertexShader = `
     #ifdef SURFACE_ON
-      attribute float surface; varying float vSurface; varying vec3 sPos; varying vec3 sNor; varying mat3 sMat; varying vec2 vLeaf;
+      attribute float surface; varying float vSurface; varying vec3 sPos; varying vec3 sNor; varying mat3 sMat;
     #endif
-    attribute vec2 leaf;
+    #ifdef LEAVES
+      attribute vec2 leaf; varying vec2 vLeaf;
+    #endif
     ` + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
     #ifdef SURFACE_ON
-      vSurface = surface; sPos = position; sNor = normal; vLeaf = leaf;
+      vSurface = surface; sPos = position; sNor = normal;
       sMat = normalMatrix;
       #ifdef USE_INSTANCING
         sMat = normalMatrix * mat3(instanceMatrix);
       #endif
-    #else
-      if (leaf.x > .5) transformed = vec3(0.); // no nível Leve a copa fica lisa, sem os tufos
+    #endif
+    #ifdef LEAVES
+      vLeaf = leaf;
     #endif`);
   shader.fragmentShader = `
     #ifdef SURFACE_ON
-      uniform highp sampler2DArray surfaceMap; varying mat3 sMat; varying vec2 vLeaf;
+      uniform highp sampler2DArray surfaceMap; varying mat3 sMat;
+      #ifdef LEAVES
+        varying vec2 vLeaf;
+      #endif
       varying float vSurface; varying vec3 sPos; varying vec3 sNor;
       const float SCALE[${SCALE.length}] = float[${SCALE.length}](${SCALE.map(s => s.toFixed(2)).join(", ")});
       const vec3 GRASS = vec3(.98, .84, .8); // tira o verde vivo demais da grama
@@ -176,7 +184,11 @@ export function surfaceShader(shader) {
     .replace("#include <color_fragment>", `#include <color_fragment>
     #ifdef SURFACE_ON
       bool sOn = false;
-      #ifdef TERRAIN
+      #ifdef LEAVES
+        vec4 sGot = texture(surfaceMap, vec3(vLeaf, ${SURFACE.card}.));
+        if (sGot.a < .5) discard;
+        diffuseColor.rgb *= sGot.r * 2.;
+      #elif defined(TERRAIN)
         sOn = true; // vSurface: 0 grama, 1 areia
         sTex = mix(surfaceAt(sPos.xz, ${SURFACE.grass}), surfaceAt(sPos.xz, ${SURFACE.sand}), clamp(vSurface, 0., 1.));
         sSlope = vec3(sTex.g - .5, 0., sTex.b - .5);
@@ -189,12 +201,8 @@ export function surfaceShader(shader) {
           sV = vec3(0., 0., sNor.z < 0. ? -1. : 1.);
           if (sLayer == ${SURFACE.tiles} && sAxis.x > sAxis.z) { sU = vec3(0., 0., 1.); sV = vec3(sign(sNor.x), 0., 0.); } // as telhas descem o telhado
         } else if (sAxis.x > sAxis.z) sU = vec3(0., 0., 1.);
-        bool sCard = sLayer == ${SURFACE.card};
-        vec4 sGot = surfaceAt(sCard ? vLeaf : vec2(dot(sPos, sU), dot(sPos, sV)), max(sLayer, 1)); // lida sempre, para as distâncias saírem certas
-        if (sCard) {
-          if (sGot.a < .5) discard;
-          diffuseColor.rgb *= sGot.r * 2.;
-        } else if (sLayer > 0) {
+        vec4 sGot = surfaceAt(vec2(dot(sPos, sU), dot(sPos, sV)), max(sLayer, 1)); // lida sempre, para as distâncias saírem certas
+        if (sLayer > 0) {
           sOn = true; sTex = sGot;
           if (sLayer == ${SURFACE.grass}) sTint = GRASS;
           vec2 slope = sTex.gb - .5;
@@ -211,17 +219,22 @@ export function surfaceShader(shader) {
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
     #ifdef SURFACE_ON
       if (sOn) normal = normalize(normal + sMat * sSlope * 1.5);
+    #endif
+    #ifdef LEAVES
+      normal = normalize(vNormal); // os dois lados da folha recebem a mesma luz
     #endif`);
 }
 /** Registra um material que recebe as texturas. ready: ele já chama surfaceShader por conta própria. */
-export function withSurface(material, { ready = false, terrain = false } = {}) {
+export function withSurface(material, { ready = false, terrain = false, leaves = false } = {}) {
   if (!ready) material.onBeforeCompile = surfaceShader;
   if (terrain) material.defines = { ...material.defines, TERRAIN: 1 };
+  if (leaves) material.defines = { ...material.defines, LEAVES: 1 };
   textured.add(material);
   return material;
 }
 withSurface(MATERIALS.solid);
 withSurface(MATERIALS.flat);
+withSurface(MATERIALS.leaf, { leaves: true });
 
 // ---------- Céu refletido ----------
 function drawReflections(renderer) {
@@ -268,8 +281,9 @@ export class Graphics {
       uniforms.surfaceMap.value.needsUpdate = true;
     }
     if (l.env) this.reflections ??= drawReflections(this.renderer);
-    this.scene.environment = l.env ? this.reflections : null;
+    this.scene.environment = l.env && !l.shiny ? this.reflections : null;
     for (const material of textured) {
+      if (material.defines.LEAVES) material.visible = !!l.surface; // no Leve a copa fica lisa
       if (l.surface) material.defines.SURFACE_ON = l.surface;
       else delete material.defines.SURFACE_ON;
       material.needsUpdate = true;
@@ -292,10 +306,22 @@ export class Graphics {
       if (set.glass) put(set.glass, on ? .05 : .18, on ? .8 : .1);
       if (set.metal) put(set.metal, on ? .3 : .6, on ? .85 : 0);
       if (set.paint) put(set.paint, on ? .22 : .7, on ? .25 : 0);
+      for (const name of ["glass", "metal", "paint"]) if (set[name]) {
+        const map = this.level.shiny ? this.reflections : null;
+        if (!set[name].envMap !== !map) set[name].needsUpdate = true;
+        set[name].envMap = map;
+      }
     }
   }
   setNight(k) {
     this.night = k;
-    this.scene.environmentIntensity = this.level.env * (1 - k * .9);
+    const power = this.level.env * (1 - k * .9);
+    this.scene.environmentIntensity = power;
+    for (const set of [MATERIALS, this.houses ?? {}]) for (const name of ["glass", "metal", "paint"]) if (set[name]) set[name].envMapIntensity = this.level.shiny ? power : 1;
+  }
+  /** O aparelho não está dando conta: grama mais rala e sombras menos vezes. Vale até trocar de nível ou recarregar. */
+  ease() {
+    const { grass, leaves, shadowEvery } = this.level;
+    this.level = { ...this.level, grass: grass && { ...grass, tufts: Math.round(grass.tufts * .5), reach: grass.reach * .8 }, leaves: leaves * .65, shadowEvery: shadowEvery + 1 };
   }
 }

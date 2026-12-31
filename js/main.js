@@ -64,10 +64,13 @@ function moveSun(center) {
 }
 
 const world = new World(scene);
-let pixelRatio = 1, frames = 0, frameTime = 0;
+renderer.shadowMap.autoUpdate = false; // quem decide é o laço principal
+const adapt = { step: 0, before: 0, stopped: false }; // ajuste automático de qualidade
+let pixelRatio = 1, frames = 0, frameTime = 0, frameCount = 0;
 const graphics = new Graphics({ renderer, scene, sun, resized(max) {
   pixelRatio = Math.min(devicePixelRatio, max);
   frames = frameTime = 0;
+  Object.assign(adapt, { step: 0, before: 0, stopped: false });
   renderer.setPixelRatio(pixelRatio);
 } });
 graphics.houses = world.houseMaterials;
@@ -148,6 +151,10 @@ function play(survive) {
   $("#start-overlay").classList.add("hidden");
   playing = true;
   survival.start(survive);
+  // Prepara desde já os materiais com as luzes da noite, para o jogo não engasgar ao escurecer.
+  survival.lantern.visible = survival.fireLight.visible = true;
+  renderer.compile(scene, camera);
+  survival.lantern.visible = survival.fireLight.visible = false;
   if (survive) survival.banner("Proteja a Ilha Conrad!", "As Sombras apagaram o farol. Cumpra as missões para acendê-lo");
   else toast("Modo livre: explore à vontade!");
 }
@@ -322,15 +329,26 @@ zone.addEventListener("pointercancel", stopJoy);
 
 // Resolução adaptativa: em aparelhos lentos reduz os pixels para manter a fluidez.
 function adaptQuality(ms) {
-  if (ms > 250 || !document.hasFocus()) return; // janela em segundo plano não conta
+  if (ms > 250 || document.hidden || adapt.stopped) return; // janela em segundo plano não conta
   frames++; frameTime += ms;
-  if (frames < 90) return;
+  if (frames < 75) return;
   const average = frameTime / frames;
   frames = frameTime = 0;
-  if (average > 24 && pixelRatio > .8) {
-    pixelRatio = Math.max(.8, pixelRatio * .85);
-    renderer.setPixelRatio(pixelRatio);
+  // A cada dois passos confere se ajudou. Se nem os primeiros ajudaram, o limite é do aparelho
+  // (como a economia de bateria do iPhone, que trava em 30 quadros): devolve a qualidade.
+  if (adapt.step && adapt.step % 2 === 0 && average > adapt.before * .93) {
+    if (adapt.step === 2) graphics.set(graphics.id, false);
+    adapt.stopped = true;
+    return;
   }
+  if (average < 19.5) return; // perto de 60 quadros por segundo
+  if (adapt.step % 2 === 0) adapt.before = average;
+  adapt.step++;
+  if (adapt.step % 3 === 0) graphics.ease();
+  else if (pixelRatio > .85) {
+    pixelRatio = Math.max(.85, pixelRatio * .86);
+    renderer.setPixelRatio(pixelRatio);
+  } else if (adapt.step > 8) adapt.stopped = true;
 }
 
 let lastTime = performance.now();
@@ -343,7 +361,7 @@ function animate(now) {
   lastTime = now;
   if (choosing) {
     chooser.update(dt, viewWidth, viewHeight, $("#character-list").getBoundingClientRect(), viewHeight > viewWidth ? 2 : Object.keys(CHARACTERS).length);
-    chooser.scene.environment = scene.environment;
+    chooser.scene.environment = graphics.level.shiny ? null : scene.environment;
     chooser.scene.environmentIntensity = .5;
     renderer.render(chooser.scene, chooser.camera);
     return;
@@ -378,9 +396,10 @@ function animate(now) {
   life.update(dt, playing, camera);
   if (playing) survival.wilds.render(camera);
   if (playing) meadow.update(dt, player.position);
-  world.update(dt, camera, !!graphics.level.surface);
+  world.update(dt, camera, graphics.level);
   saveClock += dt;
   if (saveClock > 5) { persist(); saveClock = 0; }
+  renderer.shadowMap.needsUpdate = frameCount++ % graphics.level.shadowEvery === 0;
   if (playing && survival.gear.open) survival.gear.draw(dt, viewWidth, viewHeight, renderer);
   else renderer.render(scene, camera);
 }

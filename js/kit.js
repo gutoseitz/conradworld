@@ -9,6 +9,7 @@ export const MATERIALS = {
   glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .18, metalness: .1, emissive: "#ffb347", emissiveIntensity: 0 }),
   metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }), // o brilho é ligado em graphics.js
   paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }),
+  leaf: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, side: THREE.DoubleSide }), // tufos de folhas; não projetam sombra
   glow: new THREE.MeshBasicMaterial({ vertexColors: true })
 };
 
@@ -29,6 +30,7 @@ export class Kit {
     this.origin = new THREE.Matrix4();
     this.auto = false;
     this.leafy = false; // tem folhas recortadas (card)
+    this.region = 0; // em metros: separa as peças em quadrados, para não desenhar o que está fora da tela
     this.layer = "solid"; // camada das peças que não dizem a sua
   }
 
@@ -41,7 +43,7 @@ export class Kit {
   add(geometry, color, x, y, z, { rx = 0, ry = 0, rz = 0, layer = this.layer, faceted = false, surface = this.auto ? MATERIAL_OF.get(color) ?? 0 : 0 } = {}) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     for (const name of Object.keys(g.attributes)) {
-      if (name !== "position" && name !== "normal" && !(this.leafy && name === "leaf")) g.deleteAttribute(name);
+      if (name !== "position" && name !== "normal" && !(layer === "leaf" && name === "leaf")) g.deleteAttribute(name);
     }
     g.clearGroups();
     if (faceted) g.computeVertexNormals();
@@ -55,8 +57,8 @@ export class Kit {
     for (let i = 0; i < count; i++) c.toArray(colors, i * 3);
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     g.setAttribute("surface", new THREE.BufferAttribute(new Float32Array(count).fill(surface), 1)); // textura, em graphics.js
-    if (this.leafy && !g.attributes.leaf) g.setAttribute("leaf", new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-    (this.layers[layer] ??= []).push(g);
+    const [px, , pz] = g.attributes.position.array, key = this.region ? `${layer}@${Math.floor(px / this.region)},${Math.floor(pz / this.region)}` : layer;
+    (this.layers[key] ??= []).push(g);
     this.vertices[layer] = (this.vertices[layer] ?? 0) + count;
     return this;
   }
@@ -75,22 +77,22 @@ export class Kit {
     return this.add(new THREE.IcosahedronGeometry(r, options.detail ?? 1), color, x, y, z, { faceted: true, ...options });
   }
 
-  /** Tufo de folhas: um quadrado recortado pela textura, visto dos dois lados e iluminado como a copa inteira. */
+  /** Tufo de folhas: um quadrado recortado pela textura e iluminado como a copa inteira. */
   card(size, x, y, z, normal, roll, color) {
     const side = new THREE.Vector3(Math.cos(roll), Math.sin(roll * 1.7) * .6, Math.sin(roll)).cross(normal).normalize(), up = normal.clone().cross(side).normalize().multiplyScalar(.8).addScaledVector(normal, .6); // uma ponta sai da copa
     const at = (u, v) => side.clone().multiplyScalar((u - .5) * size).addScaledVector(up, (v - .5) * size);
     const corners = [[0, 0], [1, 0], [1, 1], [0, 1]], positions = [], normals = [], leaf = [];
-    for (const i of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) {
+    for (const i of [0, 1, 2, 0, 2, 3]) {
       const [u, v] = corners[i];
       positions.push(...at(u, v).toArray());
       normals.push(...normal.toArray());
-      leaf.push(1 + u, 1 + v); // de 1 a 2: zero quer dizer que não é folha
+      leaf.push(u, v);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
     g.setAttribute("leaf", new THREE.Float32BufferAttribute(leaf, 2));
-    return this.add(g, color, x, y, z, { surface: SURFACE.card });
+    return this.add(g, color, x, y, z, { layer: "leaf" });
   }
   /** Cobre uma bola de folhas: mais claras em cima, mais escuras embaixo. */
   foliage(r, x, y, z, color, count, size, seed) {
@@ -106,7 +108,8 @@ export class Kit {
 
   build() {
     const group = new THREE.Group();
-    for (const [layer, list] of Object.entries(this.layers)) {
+    for (const [key, list] of Object.entries(this.layers)) {
+      const [layer] = key.split("@");
       const mesh = new THREE.Mesh(mergeGeometries(list), MATERIALS[layer]);
       mesh.castShadow = SHADOWS.includes(layer);
       mesh.receiveShadow = layer !== "glow";

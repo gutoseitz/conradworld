@@ -21,7 +21,7 @@ export const ZONES = {
 /** Lotes livres para construir: centro de cada um. */
 export const LOTS = [80, 94, 108, 122, 136, 150].flatMap(x => [[x, 16], [x, -16]]);
 /** Desenho do cenário: a cor escolhe a textura. leafy: com folhas. */
-const scenery = (leafy = false) => Object.assign(new Kit(), { auto: true, leafy });
+const scenery = (leafy = false, region = 48) => Object.assign(new Kit(), { auto: true, leafy, region });
 const smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
 let seed = 7;
@@ -55,7 +55,7 @@ export class World {
     // Casas somem na frente da câmera e perdem o teto quando o jogador entra; as construídas usam os mesmos valores.
     this.houseView = { cone: { value: 1.6 }, hideAbove: { value: 1e5 } };
     this.houseMaterials = Object.fromEntries(Object.keys(MATERIALS).map(name => [name, this.createSeeThrough(MATERIALS[name], this.houseView)]));
-    for (const name of ["solid", "flat"]) withSurface(this.houseMaterials[name], { ready: true });
+    for (const name of ["solid", "flat", "leaf"]) withSurface(this.houseMaterials[name], { ready: true, leaves: name === "leaf" });
     const cityKit = this.kit;
     this.kit = scenery();
     this.createSuburb();
@@ -64,21 +64,34 @@ export class World {
     this.kit = cityKit;
     this.createNature();
     this.createLandmarks();
-    this.group.add(this.kit.build(), this.shrubs.build());
+    const shrubs = this.shrubs.build();
+    this.group.add(this.kit.build(), shrubs);
+    this.foliage = shrubs.children.filter(mesh => mesh.material === MATERIALS.leaf); // malhas de folhas: só as de perto são desenhadas
     // Uma malha por região: o que está fora da tela não é desenhado.
     const seeThrough = withSurface(this.createSeeThrough(), { ready: true });
     for (const grove of this.groves.values()) {
-      grove.mesh = grove.build().children[0];
-      grove.mesh.material = seeThrough;
-      this.group.add(grove.mesh);
+      for (const mesh of [...grove.build().children]) {
+        const leaves = mesh.material === MATERIALS.leaf;
+        mesh.material = leaves ? this.houseMaterials.leaf : seeThrough;
+        if (leaves) this.foliage.push(mesh);
+        grove[leaves ? "leaves" : "mesh"] = mesh;
+        this.group.add(mesh);
+      }
     }
-    for (const tree of this.trees) { tree.part = tree.grove.mesh; delete tree.grove; }
+    for (const mesh of this.foliage) mesh.geometry.computeBoundingSphere();
+    for (const tree of this.trees) {
+      const { mesh, leaves } = tree.grove;
+      tree.parts = [{ mesh, start: tree.start, count: tree.count }];
+      if (tree.leafCount) tree.parts.push({ mesh: leaves, start: tree.leafStart, count: tree.leafCount });
+      delete tree.grove;
+    }
   }
-  /** Região (quadrado de 80 m) onde a próxima árvore ou pedra será desenhada. */
+  /** Região (quadrado de 48 m) onde a próxima árvore ou pedra será desenhada. */
   enterGrove(x, z) {
-    const key = `${Math.round(x / 80)},${Math.round(z / 80)}`;
-    if (!this.groves.has(key)) this.groves.set(key, scenery(true));
+    const key = `${Math.round(x / 48)},${Math.round(z / 48)}`;
+    if (!this.groves.has(key)) this.groves.set(key, scenery(true, 0));
     this.flora = this.groves.get(key);
+    this.leafStart = this.flora.vertices.leaf ?? 0;
   }
 
   skipRandom(n) { while (n--) rnd(); }
@@ -116,10 +129,32 @@ export class World {
     for (const f of this.floors) if (x >= f[0] && x <= f[1] && z >= f[2] && z <= f[3] && f[4] > h) h = f[4];
     return h;
   }
+  /**
+   * Obstáculos perto de um ponto. A ilha é dividida em quadrados de 8 m; cada um guarda o que está até 3 m dele.
+   * A divisão é refeita quando algo é construído ou demolido. O jipe se move, então entra sempre.
+   */
+  near(x, z) {
+    const { colliders } = this, last = colliders[colliders.length - 1];
+    if (this.grid?.count !== colliders.length || this.grid.last !== last) {
+      const cells = new Map(), moving = colliders.filter(c => c.vehicle);
+      for (const c of colliders) {
+        if (c.vehicle) continue;
+        const [x1, x2, z1, z2] = c.r ? [c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r] : [c.minX, c.maxX, c.minZ, c.maxZ];
+        for (let i = Math.floor((x1 - 3) / 8); i <= Math.floor((x2 + 3) / 8); i++) for (let j = Math.floor((z1 - 3) / 8); j <= Math.floor((z2 + 3) / 8); j++) {
+          const key = i * 4096 + j;
+          if (!cells.has(key)) cells.set(key, []);
+          cells.get(key).push(c);
+        }
+      }
+      for (const list of cells.values()) list.push(...moving);
+      this.grid = { cells, moving, count: colliders.length, last };
+    }
+    return this.grid.cells.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)) ?? this.grid.moving;
+  }
   /** Chão sob os pés, contando o topo de blocos e objetos. */
   floorAt(x, z, y) {
     let h = this.groundAt(x, z);
-    for (const c of this.colliders) {
+    for (const c of this.near(x, z)) {
       if (c.heightAt) { // escadas e telhados: altura varia conforme o ponto
         if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
         const top = c.heightAt(x, z);
@@ -135,7 +170,7 @@ export class World {
   }
   /** Empurra um círculo para fora de tudo que for sólido. */
   resolve(p, radius, y, ignoreVehicle = false, filter) {
-    for (let pass = 0; pass < 2; pass++) for (const c of this.colliders) {
+    for (let pass = 0; pass < 2; pass++) for (const c of this.near(p.x, p.z)) {
       if (c.top <= y + .35 || c.bottom > y + 1.75 || (ignoreVehicle && c.vehicle) || (filter && !filter(c))) continue;
       if (c.r) {
         const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || .001, min = c.r + radius;
@@ -191,20 +226,20 @@ export class World {
       && p.y < (c.heightAt ? c.heightAt(p.x, p.z) : c.top);
   }
   /** Só o cenário barra a câmera: construções ficam transparentes. */
-  hits(p) { return this.colliders.some(c => !c.vehicle && !c.placed && !c.home && this.inside(c, p)); }
+  hits(p) { return this.near(p.x, p.z).some(c => !c.vehicle && !c.placed && !c.home && this.inside(c, p)); }
   /** Há uma parede construída entre dois pontos? */
   wallBetween(a, b, height = 1) {
     const p = new THREE.Vector3();
     for (let t = .1; t < 1; t += .1) {
       p.lerpVectors(a, b, t).y += height;
-      if (this.colliders.some(c => (c.placed || c.home) && this.inside(c, p, .05))) return true;
+      if (this.near(p.x, p.z).some(c => (c.placed || c.home) && this.inside(c, p, .05))) return true;
     }
     return false;
   }
   /** Altura do teto logo acima de quem pula. */
   ceilingAt(x, z, y) {
     let h = Infinity;
-    for (const c of this.colliders) if ((c.placed || c.home) && !c.r && c.bottom > y + .6 && c.bottom < h && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) h = c.bottom;
+    for (const c of this.near(x, z)) if ((c.placed || c.home) && !c.r && c.bottom > y + .6 && c.bottom < h && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) h = c.bottom;
     return h;
   }
   clearDistance(from, dir, max) {
@@ -226,7 +261,7 @@ export class World {
   }
   /** Guarda onde a árvore recém-desenhada está na malha, para poder cortá-la. */
   registerTree(x, y, z, start, collider, kind = "tree") {
-    this.trees.push({ x, y, z, start, count: this.flora.vertices.solid - start, collider, kind, grove: this.flora });
+    this.trees.push({ x, y, z, start, count: this.flora.vertices.solid - start, leafStart: this.leafStart, leafCount: (this.flora.vertices.leaf ?? 0) - this.leafStart, collider, kind, grove: this.flora });
   }
   floor(x1, x2, z1, z2, y, color) {
     this.floors.push([x1, x2, z1, z2, y, color === "#6cbf4f"]); // o último diz se tem grama
@@ -363,9 +398,24 @@ export class World {
     geometry.setAttribute("surface", new THREE.Float32BufferAttribute(sandy, 1));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, withSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { terrain: true }));
-    mesh.receiveShadow = true;
-    this.group.add(mesh);
+    const material = withSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { terrain: true });
+    // Pedaços do terreno: dividem os mesmos vértices, e só os que estão na tela são desenhados.
+    const SIDE = 250, STEP = 25, index = geometry.index.array;
+    for (let a = 0; a < SIDE; a += STEP) for (let b = 0; b < SIDE; b += STEP) {
+      const part = new THREE.BufferGeometry(), list = [], box = new THREE.Box3(), p = new THREE.Vector3();
+      for (let row = a; row < a + STEP; row++) {
+        const from = (row * SIDE + b) * 6;
+        for (let i = from; i < from + STEP * 6; i++) { list.push(index[i]); box.expandByPoint(p.fromBufferAttribute(pos, index[i])); }
+      }
+      if (box.max.y < SEA - 1) continue; // fundo do mar
+      for (const name of ["position", "normal", "color", "surface"]) part.setAttribute(name, geometry.attributes[name]);
+      part.setIndex(list);
+      part.boundingBox = box;
+      part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(part, material);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
   }
 
   createOcean() {
@@ -845,7 +895,11 @@ export class World {
     this.houseMaterials.glass.emissiveIntensity = k * .75;
   }
 
-  update(dt, camera, shine = false) {
+  update(dt, camera, { surface: shine = 0, leaves = 0 } = {}) {
+    for (const mesh of this.foliage) {
+      const { center, radius } = mesh.geometry.boundingSphere;
+      mesh.visible = Math.hypot(center.x - camera.position.x, center.z - camera.position.z) - radius < leaves;
+    }
     this.time += dt;
     this.oceanMaterial.uniforms.shine.value = shine ? 1 : 0;
     this.oceanMaterial.uniforms.time.value = this.time;

@@ -798,8 +798,11 @@ export class Survival {
     this.lantern.intensity = damp(this.lantern.intensity, Math.max(k * 9, this.building.indoor ? 8 : 0), 5, dt);
     this.lantern.position.set(this.player.x, this.player.y + 2.6, this.player.z);
     const fire = this.nearest(this.fires(), f => f);
+    this.fireLight.visible = this.lantern.visible = true;
     this.fireLight.intensity = fire && this.distance(fire) < 40 ? (3 + k * 22) * (1 + Math.sin(time * 11) * .08 + Math.sin(time * 17) * .06) : 0;
     if (fire) this.fireLight.position.set(fire.x, fire.y + 1.2, fire.z);
+    // Luz apagada também pesa: as duas saem juntas quando nenhuma está acesa.
+    this.fireLight.visible = this.lantern.visible = this.lantern.intensity > .04 || this.fireLight.intensity > 0;
     this.beam.visible = this.enabled && this.state.lit;
     this.beam.rotation.y = time * .5;
     this.beam.material.opacity = .08 + k * .16;

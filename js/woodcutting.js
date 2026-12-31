@@ -40,25 +40,30 @@ export class Woodcutting {
 
   // As árvores da ilha moram em poucas malhas, uma por região; aqui escondemos ou devolvemos os vértices de uma delas.
   setGeometry(tree, visible) {
-    const attribute = tree.part.geometry.attributes.position;
-    const from = tree.start * 3, size = tree.count * 3;
-    tree.original ??= attribute.array.slice(from, from + size);
-    if (visible) attribute.array.set(tree.original, from);
-    else for (let i = 0; i < size; i += 3) attribute.array.set([tree.x, tree.y, tree.z], from + i);
-    attribute.addUpdateRange(from, size);
-    attribute.needsUpdate = true;
+    for (const part of tree.parts) { // tronco e copa, folhas
+      const attribute = part.mesh.geometry.attributes.position, from = part.start * 3, size = part.count * 3;
+      part.original ??= attribute.array.slice(from, from + size);
+      if (visible) attribute.array.set(part.original, from);
+      else for (let i = 0; i < size; i += 3) attribute.array.set([tree.x, tree.y, tree.z], from + i);
+      attribute.addUpdateRange(from, size);
+      attribute.needsUpdate = true;
+    }
   }
 
   /** Transforma a árvore em um objeto solto, para poder balançar e cair. */
   detach(tree) {
     if (tree.mesh) return;
-    const geometry = new THREE.BufferGeometry();
-    for (const [name, { array, itemSize }] of Object.entries(tree.part.geometry.attributes)) {
-      geometry.setAttribute(name, new THREE.BufferAttribute(array.slice(tree.start * itemSize, (tree.start + tree.count) * itemSize), itemSize));
-    }
-    geometry.translate(-tree.x, -tree.y, -tree.z);
+    const [body, ...leaves] = tree.parts.map(({ mesh, start, count }) => {
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, { array, itemSize }] of Object.entries(mesh.geometry.attributes)) {
+        geometry.setAttribute(name, new THREE.BufferAttribute(array.slice(start * itemSize, (start + count) * itemSize), itemSize));
+      }
+      geometry.translate(-tree.x, -tree.y, -tree.z);
+      return new THREE.Mesh(geometry, mesh.material);
+    });
     this.setGeometry(tree, false);
-    tree.mesh = new THREE.Mesh(geometry, tree.part.material);
+    tree.mesh = body;
+    for (const mesh of leaves) { mesh.receiveShadow = true; body.add(mesh); }
     tree.mesh.position.set(tree.x, tree.y, tree.z);
     tree.mesh.castShadow = tree.mesh.receiveShadow = true;
     this.scene.add(tree.mesh);
@@ -174,7 +179,7 @@ export class Woodcutting {
       if (time > 1.3 && tree.kind !== "rock") tree.mesh.scale.setScalar(Math.max(.001, 1 - (time - 1.3) / .4));
       if (time < 1.7) return true;
       this.scene.remove(tree.mesh);
-      if (!tree.planted) tree.mesh.geometry.dispose(); // a plantada usa o modelo compartilhado
+      if (!tree.planted) tree.mesh.traverse(o => o.geometry?.dispose()); // a plantada usa o modelo compartilhado
       tree.mesh = null;
       return false;
     });

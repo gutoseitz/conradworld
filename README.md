@@ -27,6 +27,7 @@ Jogo 3D de sobrevivência e construção que roda no navegador e pode ser instal
 - Atalhos na tela para chamar os 5 bichos da bolsa e usar itens, além de uma barra com as ações de batalha.
 - Bolsa com até 5 bichos e tela de troca, com animação da cápsula. Os outros ficam no hospital.
 - Jipe para dirigir.
+- Gráficos em três níveis (Leve, Médio e Alto), escolhidos no Menu.
 - Controles por teclado e mouse ou por toque.
 
 ## Como rodar
@@ -92,6 +93,8 @@ No celular, use o joystick e os botões da tela, com o aparelho deitado.
 | `js/night.js` | Modelos e dados dos monstros da noite |
 | `js/fishing.js` | Animação da pesca |
 | `js/woodcutting.js`, `js/vehicles.js` | Corte de árvores e jipe |
+| `js/meadow.js` | Grama em 3D em volta do jogador |
+| `js/graphics.js` | Texturas, reflexos e níveis de gráficos |
 | `js/kit.js` | Junta as peças 3D em poucas malhas |
 
 O progresso fica salvo no próprio navegador.
